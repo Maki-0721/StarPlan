@@ -109,6 +109,7 @@ namespace StarPlan
     public enum MatchUnitKind { Tower, Minion, Monster, Crystal }
     public enum MatchUnitMode { Passive, Aggressive }
     public enum MatchUnitTarget { Nearest, LowestHealth, Attacker }
+    internal enum UnitTeamGlowMode { Off, Emission, Pale }
 
     public sealed class MatchUnit
     {
@@ -120,6 +121,7 @@ namespace StarPlan
         public IReadOnlyDictionary<string, string> Animations { get; internal set; }
         public float ModelScale { get; internal set; }
         internal bool HasModelScaleOverride { get; set; }
+        internal UnitTeamGlowMode TeamGlow { get; set; }
         internal UnitModelMotion ModelMotion { get; set; }
         public float ModelYaw { get; internal set; }
         public float WaveAdvance { get; internal set; }
@@ -147,16 +149,19 @@ namespace StarPlan
 
     internal readonly struct UnitModelMotion
     {
-        internal readonly float Bob, Period, Sway, RunLean, AttackLean;
-        internal bool Enabled => Bob != 0 || Sway != 0 || RunLean != 0 || AttackLean != 0;
+        internal readonly float Bob, Period, Sway, RunLean, AttackLean, AttackCrouch, AttackLunge;
+        internal bool Enabled => Bob != 0 || Sway != 0 || RunLean != 0 || AttackLean != 0 || AttackCrouch != 0 || AttackLunge != 0;
 
-        internal UnitModelMotion(float bob, float period, float sway, float runLean, float attackLean)
+        internal UnitModelMotion(float bob, float period, float sway, float runLean, float attackLean,
+            float attackCrouch, float attackLunge)
         {
             Bob = bob;
             Period = period;
             Sway = sway;
             RunLean = runLean;
             AttackLean = attackLean;
+            AttackCrouch = attackCrouch;
+            AttackLunge = attackLunge;
         }
     }
 

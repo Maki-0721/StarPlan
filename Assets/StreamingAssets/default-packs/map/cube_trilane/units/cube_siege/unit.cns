@@ -1,0 +1,37 @@
+[Info]
+id = cube_siege
+name = 星灵攻城兵
+kind = minion
+
+[Stats]
+maxHealth = 100
+physicalAttack = 15
+moveSpeed = 300
+attackSpeed = 0.9
+
+[Range]
+sight = 530
+attack = 415
+
+[AI]
+mode = aggressive
+
+[Reward]
+gold = 14
+exp = 24
+
+[Growth]
+maxHealth = 5
+physicalAttack = 1
+
+[Model]
+scale = 1.1
+sharedModel = models/minion_siege.glb
+teamGlow = pale
+
+[Motion]
+bob = 0.08
+period = 2.8
+sway = 1.2
+runLean = 6
+attackLean = 8

@@ -1,0 +1,48 @@
+[Role]
+role = assassin
+
+[Info]
+format = 1
+id = liuying
+name = 流影
+model = liuying.glb
+attack = basic
+state = CutMarks
+
+[Model]
+material = painted
+scale = 1.89
+yaw = 90
+
+[Animation]
+skill1 = fastdash
+skill2 = veil
+skill3 = backstab
+skill4 = executecut
+attack = slash
+
+[Stats]
+maxHealth = 625
+healthRegen = 2.3
+maxMana = 344
+manaRegen = 5
+physicalAttack = 60
+attackSpeed = 0.94
+armor = 26
+magicResist = 27
+moveSpeed = 374
+
+[Growth]
+maxHealth = 82
+healthRegen = 0.13
+maxMana = 23
+manaRegen = 0.22
+physicalAttack = 4.8
+attackSpeed = 0.029
+armor = 3.25
+magicResist = 1.9
+
+[Vfx]
+umbra = #BB87FF
+projectile = #BB87FF
+area = #BB87FF

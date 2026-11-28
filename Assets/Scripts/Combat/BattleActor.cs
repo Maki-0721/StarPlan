@@ -31,7 +31,7 @@ namespace StarPlan
         internal BattleBook AttackBook;
         internal BattleRun Passive, Stance, Action;
         internal Vector2 MoveIntent, DashDirection;
-        internal float DashDistance, DashSpeed;
+        internal float DashDistance, DashSpeed, DashLength, DashArc, DashHeight, AirborneHeight;
         internal long Now, Despawn = long.MaxValue, DeadAt = long.MaxValue;
         internal BattleSummonAi SummonAi;
         internal System.Action InvalidNumber;
@@ -57,6 +57,7 @@ namespace StarPlan
         public bool Alive => Health > 0;
         public bool IsCasting => Action != null;
         public Vector2 MoveDirection => MoveIntent;
+        public float VisualHeight => Alive ? Mathf.Max(DashHeight, AirborneHeight) : 0;
         public bool IsStructure => Kind == BattleUnitKind.Crystal || Kind == BattleUnitKind.Tower;
 
         internal BattleActor(int id, string name, BattleUnitKind kind, int team, Vector2 position, HeroPack hero,
@@ -131,6 +132,23 @@ namespace StarPlan
                 if (Names.Equals(item.Name, status)) return true;
             return false;
         }
+
+        internal void CancelDash()
+        {
+            DashDistance = DashLength = DashArc = DashHeight = 0;
+        }
+
+        internal void UpdateAirborneHeight()
+        {
+            AirborneHeight = 0;
+            foreach (var status in Statuses)
+                if (Names.Equals(status.Name, "airborne"))
+                    AirborneHeight = Mathf.Max(AirborneHeight, ArcHeight(status.Amount,
+                        (Now - status.Started) / (float)(status.Ends - status.Started)));
+        }
+
+        internal static float ArcHeight(float apex, float progress) =>
+            (4 * progress * (1 - progress)) * apex;
 
         public void SetStat(string stat, float amount) => BaseStats[stat] = BattleSession.Number(amount);
 
@@ -255,6 +273,7 @@ namespace StarPlan
         internal float Mana { get; private set; }
         internal readonly HashSet<string> Immune = new HashSet<string>(BattleActor.Names);
         internal readonly List<BattleRun> Runs = new List<BattleRun>();
+        internal readonly List<(BattleActor Source, long Ends)> Taunts = new List<(BattleActor, long)>();
         internal BattleRun Action { get; private set; }
 
         internal BattleFrame(BattleActor actor)
@@ -285,7 +304,12 @@ namespace StarPlan
             foreach (var mark in actor.Marks)
                 marks.Add(mark.Key, new Dictionary<string, float>(mark.Value, BattleActor.Names));
             statuses.Clear();
-            foreach (var status in actor.Statuses) statuses.Add(status.Name);
+            Taunts.Clear();
+            foreach (var status in actor.Statuses)
+            {
+                statuses.Add(status.Name);
+                if (BattleActor.Names.Equals(status.Name, "taunt")) Taunts.Add((status.Source, status.Ends));
+            }
             stats.Clear();
             foreach (string stat in CombatStats) stats[stat] = actor.ReadStat(stat, Runs);
             foreach (string stat in actor.BaseStats.Keys) stats[stat] = actor.ReadStat(stat, Runs);
@@ -371,7 +395,7 @@ namespace StarPlan
         internal BattleActor Source;
         internal string Name;
         internal float Amount;
-        internal long Ends;
+        internal long Started, Ends;
     }
 
     internal sealed class BattleModifier

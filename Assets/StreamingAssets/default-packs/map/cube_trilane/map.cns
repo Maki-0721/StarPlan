@@ -5,12 +5,12 @@ name = 三路方块场
 tags = triLane
 
 [Spawn]
-teamA = -2650, 0
-teamB = 2650, 0
+teamA = -2650, -900
+teamB = 2650, 900
 
 [Crystal]
-teamA = -2890, 0
-teamB = 2890, 0
+teamA = -2890, -900
+teamB = 2890, 900
 health = 2400
 unit = prism
 
@@ -39,13 +39,13 @@ fountainHealPercent = 9
 fountainManaPercent = 12
 
 [Lane top]
-path = -2690, 0; -2250, 1250; -1500, 1640; 0, 1640; 1500, 1640; 2250, 1250; 2690, 0
+path = -2690, -900; -2250, 1250; -1500, 1640; 0, 1640; 1500, 1640; 2250, 1250; 2690, 900
 
 [Lane mid]
-path = -2690, 0; -1500, 0; 0, 0; 1500, 0; 2690, 0
+path = -2690, -900; -1500, 0; 0, 0; 1500, 0; 2690, 900
 
 [Lane bottom]
-path = -2690, 0; -2250, -1250; -1500, -1640; 0, -1640; 1500, -1640; 2250, -1250; 2690, 0
+path = -2690, -900; -2250, -1250; -1500, -1640; 0, -1640; 1500, -1640; 2250, -1250; 2690, 900
 
 [Wave]
 lanes = top, mid, bottom
@@ -84,13 +84,14 @@ team = teamB
 position = 1450, -1430
 
 [Camp north]
-monsters = shard_keeper
+monsters = shard_keeper, moon_owl
 position = 0, 805
 firstSpawn = 8
 respawn = 22
+positions = -110, 805; 110, 805
 
 [Camp south]
-monsters = shard_keeper, shard_keeper
+monsters = stardust_fox, rock_golem
 position = 0, -805
 positions = -110, -805; 110, -805
 firstSpawn = 14
@@ -150,3 +151,7 @@ walkable = false
 center = 3240, 115, 0
 size = 120, 230, 4460
 walkable = false
+
+[Wave siege]
+every = 3
+units = cube_melee, cube_melee, cube_siege

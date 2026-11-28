@@ -1,0 +1,34 @@
+[Difficulty]
+levels = easy, normal, hard
+easy.reaction = 0.52
+easy.mistake = 23
+normal.reaction = 0.24
+normal.mistake = 10
+hard.reaction = 0.10
+hard.mistake = 4
+
+[Behavior]
+keepDistance = 138
+retreatHealth = 28
+dodge = 65
+
+[Strategy]
+helpLane = 54
+helpRange = 2350
+farm = 94
+push = 62
+objective = 86
+
+[SkillOrder]
+order = Q, E, Q, R, E, Q, W, R, Q, E, W, E, R, W
+
+[Combo MoonHunt]
+trigger = distance <= 570 && healthPercent >= 57 && cooldownQ <= 0 && cooldownR <= 0
+use = W, Q, R, E, attack
+
+[Combo Pounce]
+trigger = distance <= 560 && healthPercent >= 38 && cooldownQ <= 0
+use = Q, E, attack
+
+[Build]
+items = cube_attack, cube_health, cube_combined, cube_passive

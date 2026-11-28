@@ -15,6 +15,7 @@ namespace StarPlan
         static readonly string[] SkillSlots = { "Q", "W", "E", "R" };
         readonly List<PackDiagnostic> notes = new List<PackDiagnostic>();
         readonly TrialOrders orders = new TrialOrders();
+        readonly HeroPortraits portraits = new HeroPortraits();
         StepOneLobby lobby;
         TrialShopView shop;
         BattleReadouts readouts;
@@ -42,7 +43,7 @@ namespace StarPlan
             view.backgroundColor = StarTheme.Space;
 
             lobby = new StepOneLobby(transform, ReadCurrent, PickFolder, PickZip, Enter, Leave,
-                RereadTrial, SetDummy, ToggleShop, AddNote, ReturnToMain);
+                RereadTrial, SetDummy, ToggleShop, AddNote, ReturnToMain, portraits);
             shop = new TrialShopView(lobby.TrainingRoot, lobby.UiFont, () => shop.Close(),
                 AddTrialGold, BuyTrialItem, SellTrialItem);
             InitializeMatch();
@@ -141,6 +142,7 @@ namespace StarPlan
 
         void Apply(PackRefreshResult result)
         {
+            if (result.SourceAvailable) portraits.Forget();
             if (activeMode != null && result.SourceAvailable)
             {
                 activeMode = Matching(result.Snapshot.Modes, activeMode);
@@ -252,6 +254,7 @@ namespace StarPlan
             {
                 trial = new BattleTrial(world, selectedHero, selectedSkin, selectedMap, dummy,
                     inventory ?? new ShopInventory(catalog.Current.Shop, selectedHero.Id));
+                await trial.PrewarmEffectsAsync();
                 readouts = new BattleReadouts(lobby.BattleMarks, view, lobby.UiFont, world, trial);
                 orders.Clear();
             }
@@ -340,6 +343,7 @@ namespace StarPlan
                 var inventory = string.Equals(replacement.Id, activeHero.Id, StringComparison.OrdinalIgnoreCase)
                     ? trial.Inventory : null;
                 inventory?.Rebind(result.Snapshot.Shop);
+                portraits.Forget(activeHero);
                 hero = replacement;
                 skin = hero.Skins.FirstOrDefault(item => item.Id == skin?.Id);
                 DisposeTrial();
@@ -485,7 +489,7 @@ namespace StarPlan
         {
             world?.Render();
             if (match != null) matchView.TrackCamera(view, world);
-            trial?.Render(orders.Target);
+            trial?.Render(orders.Target, view);
             readouts?.Render();
         }
 
@@ -496,6 +500,7 @@ namespace StarPlan
             mainMenu?.Dispose();
             lobby?.Dispose();
             matchView?.Dispose();
+            portraits.Dispose();
         }
 
         void SetWorking(bool value)

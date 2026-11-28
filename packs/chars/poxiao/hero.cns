@@ -1,0 +1,60 @@
+[Role]
+role = fighter
+
+[Info]
+format = 1
+id = poxiao
+name = 破晓
+model = poxiao.glb
+attack = basic
+state = dawn_edge
+
+[Stats]
+maxHealth = 690
+maxMana = 340
+physicalAttack = 62
+attackSpeed = 0.75
+attackRange = 172
+moveSpeed = 352
+armor = 32
+magicResist = 31
+healthRegen = 6
+manaRegen = 5.4
+
+[Growth]
+maxHealth = 103
+maxMana = 35
+physicalAttack = 3.7
+attackSpeed = 0.020
+armor = 3.6
+magicResist = 2.2
+healthRegen = 0.32
+manaRegen = 0.41
+
+[Var]
+dawnEdge = 0
+
+[Model]
+material = painted
+scale = 2.06
+yaw = 90
+weaponNode = R_Hand
+
+[Animation]
+skill1 = chargingslash
+skill2 = swordguard
+skill3 = swordwhirl
+skill4 = jumpchop
+idle = swordidle
+run = swordrun
+attack = swordcut
+cast = swordcast
+
+[Vfx]
+projectile = #FFC479
+area = #F6BB65
+dawn_edge = #FFCA75
+charge_slash = #FFBA67
+guard = #FFE0A2
+comet_cut = #FFC978
+dawnfall = #FFAC55

@@ -48,9 +48,11 @@ namespace StarPlan
 
         readonly Canvas canvas;
         readonly RectTransform root, draft, loading, hud, score, scoreRows, escape, confirmation, manaBar, feed;
-        readonly Text loadText, allies, enemies, clock, identity, level, healthText, manaText, goldText, status, portraitFallback;
-        readonly Image loadFill, healthFill, shieldFill, manaFill, portraitPlanet;
-        readonly RawImage portrait, minimap;
+        readonly Text loadText, allies, enemies, clock, identity, level, healthText, manaText, goldText, status;
+        readonly Image loadFill, healthFill, shieldFill, manaFill;
+        readonly RawImage minimap;
+        readonly HeroPortraits portraits;
+        readonly HeroPortraitBadge portrait;
         readonly MatchMapMarkers markers;
         readonly MatchMapPointer mapInput;
         readonly MatchMapViewport mapViewport;
@@ -65,7 +67,6 @@ namespace StarPlan
         Camera mapCamera;
         RenderTexture mapTarget;
         MatchSession match;
-        string portraitFile;
         float refreshTime;
         float scoreTime;
         bool disposed;
@@ -77,9 +78,11 @@ namespace StarPlan
         internal bool IsDraft => draft.gameObject.activeSelf;
         internal bool IsResult { get; private set; }
 
-        internal MatchView(Transform parent, Font font, Action closeMenu, Action surrender, Action<string> levelSkill)
+        internal MatchView(Transform parent, Font font, Action closeMenu, Action surrender, Action<string> levelSkill,
+            HeroPortraits portraits)
         {
             this.font = StarTheme.BodyFont ?? font;
+            this.portraits = portraits;
             healthGradient = Gradient(Health, HealthLight);
             var stage = new GameObject("Match UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             stage.transform.SetParent(parent, false);
@@ -117,15 +120,7 @@ namespace StarPlan
             var deck = Box(hud, "Skills and equipment", .241f, .028f, .779f, .153f);
             auxiliarySkills = new SkillBadges(Fixed(deck, "Passive and basic attack", .214f, 1.28f, 0, 0), 41, false);
             var portraitPanel = Fixed(deck, "Player portrait", .011f, .84f, 110, 110);
-            var portraitCut = Rect(portraitPanel, "Portrait mask", .06f, .06f, .94f, .94f);
-            StarTheme.RoundMask(portraitCut);
-            portraitPlanet = Rect(portraitCut, "Portrait planet", 0, 0, 1, 1, Background).GetComponent<Image>();
-            portraitPlanet.color = Color.white;
-            portraitFallback = Label(portraitCut, "", 40, 0, 0, 1, 1, TextAnchor.MiddleCenter, title: true);
-            portrait = Rect(portraitCut, "Portrait art", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
-            portrait.raycastTarget = false;
-            portrait.enabled = false;
-            StarTheme.Image(Rect(portraitPanel, "Portrait rim", -.05f, -.05f, 1.05f, 1.05f), "skill_ring");
+            portrait = new HeroPortraitBadge(portraitPanel, 40);
             var badge = Fixed(portraitPanel, "Level badge", .90f, .12f, 50, 50);
             var badgeDisk = Rect(badge, "Level backing", .17f, .17f, .83f, .83f, Background).GetComponent<Image>();
             badgeDisk.sprite = StarTheme.Disk;
@@ -197,7 +192,7 @@ namespace StarPlan
         }
 
         internal void ShowDraft(MapPack map, MatchDraft picks, MatchDifficulty difficulty, IReadOnlyList<string> eligible,
-            Action<string> moveSeat, Action<MatchDifficulty> setDifficulty, Action enter, Action back)
+            Action<string> moveSeat, Action<MatchDifficulty> setDifficulty, Action enter, Action back, SkinPack playerSkin)
         {
             SetScreen(draft);
             Clear(draft);
@@ -205,8 +200,8 @@ namespace StarPlan
             Label(draft, "选择席位", 48, .086f, .865f, .48f, .96f, TextAnchor.MiddleLeft, title: true);
             StarTheme.Constellation(Rect(draft, "Seat title stars", .206f, .884f, .298f, .942f));
             Label(draft, map.Name, 27, .52f, .872f, .914f, .955f, TextAnchor.MiddleRight, Muted);
-            DrawSeats(picks.TeamA, .085f, "我方", Primary, eligible, moveSeat);
-            DrawSeats(picks.TeamB, .515f, "敌方", Enemy, Array.Empty<string>(), moveSeat);
+            DrawSeats(picks.TeamA, .085f, "我方", Primary, eligible, moveSeat, playerSkin);
+            DrawSeats(picks.TeamB, .515f, "敌方", Enemy, Array.Empty<string>(), moveSeat, null);
             Label(draft, picks.RepeatedHeroes ? "人物包不足，部分席位使用重复人物。" : "",
                 19, .085f, .168f, .914f, .206f, TextAnchor.MiddleLeft, Muted);
             Label(draft, "人机难度", 23, .243f, .091f, .337f, .149f, TextAnchor.MiddleRight);
@@ -223,7 +218,7 @@ namespace StarPlan
         }
 
         void DrawSeats(IReadOnlyList<MatchSeatPick> picks, float x, string team, Color color,
-            IReadOnlyList<string> eligible, Action<string> moveSeat)
+            IReadOnlyList<string> eligible, Action<string> moveSeat, SkinPack playerSkin)
         {
             var panel = Box(draft, team, x, .211f, x + .400f, .849f);
             Label(panel, team, 28, .037f, .883f, .97f, .985f, TextAnchor.MiddleLeft, color, title: true);
@@ -238,8 +233,10 @@ namespace StarPlan
                 StarTheme.PanelImage(row, pick.IsPlayer ? Gold : Edge, 8);
                 if (movable) AttachButton(row, () => moveSeat(pick.Seat.Id));
                 Color ink = pick.IsPlayer ? Background : TextColor;
-                Label(row, SeatCaption(pick), 21, .02f, 0, .395f, 1, TextAnchor.MiddleLeft, ink);
-                Label(row, pick.Hero.Name, 23, .42f, 0, .83f, 1, TextAnchor.MiddleLeft, ink);
+                Label(row, SeatCaption(pick), 21, .02f, 0, .323f, 1, TextAnchor.MiddleLeft, ink);
+                var image = StarTheme.Square(Rect(row, "Seat portrait", .345f, .075f, .428f, .925f));
+                new HeroPortraitBadge(image, 23).Set(portraits, pick.Hero, pick.IsPlayer ? playerSkin : null);
+                Label(row, pick.Hero.Name, 23, .45f, 0, .83f, 1, TextAnchor.MiddleLeft, ink);
                 Label(row, pick.IsPlayer ? "玩家" : movable ? "可换" : "AI", 17, .82f, 0, .98f, 1,
                     TextAnchor.MiddleRight, pick.IsPlayer ? Background : movable ? Primary : Muted);
             }
@@ -284,9 +281,7 @@ namespace StarPlan
                 item.Art.enabled = false;
                 item.Art.texture = null;
             }
-            portraitFile = null;
-            portrait.enabled = false;
-            portraitPlanet.sprite = StarTheme.Planet(session.Player.Hero.Id);
+            portrait.Set(portraits, session.Player.Hero, session.Player.Skin);
             refreshTime = 0;
             var projection = new MatchMapProjection(world.MinimapMin, world.MinimapMax, world.CameraMapMin,
                 world.CameraMapMax, world.CameraRight, world.CameraUp);
@@ -381,9 +376,6 @@ namespace StarPlan
             clock.text = MatchTime(match.TimeSeconds);
             identity.text = player.Hero.Name;
             level.text = player.Level.ToString();
-            portraitFallback.text = player.Hero.Name.Substring(0,
-                player.Hero.Name.Length > 1 && char.IsHighSurrogate(player.Hero.Name[0]) ? 2 : 1);
-            portraitFallback.enabled = !portrait.enabled;
             float maximumMana = actor.Stat("maxMana");
             healthText.text = $"{actor.Health:0} / {actor.MaxHealth:0}";
             float total = Mathf.Max(1f, actor.MaxHealth);
@@ -397,12 +389,6 @@ namespace StarPlan
             if (maximumMana > 0) SetFill(manaFill, actor.Mana / maximumMana);
             goldText.text = player.Inventory.Gold.ToString();
             status.text = actor.Alive ? "" : $"复活 {player.RespawnSeconds:0.0} 秒";
-            string image = player.Skin?.PortraitPath ?? player.Hero.PortraitPath;
-            if (portraitFile != image)
-            {
-                portraitFile = image;
-                _ = ApplyTexture(portrait, image, () => portraitFile);
-            }
             for (int i = 0; i < skills.Length; i++)
             {
                 string key = SkillSlots[i];
@@ -561,6 +547,7 @@ namespace StarPlan
             root.gameObject.SetActive(false);
             IsResult = false;
             match = null;
+            portrait.Clear();
         }
 
         void ReleaseMap()

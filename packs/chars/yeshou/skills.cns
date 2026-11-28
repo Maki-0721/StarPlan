@@ -1,0 +1,260 @@
+[State WildTrace]
+name = 野性猎痕
+desc = 每次直接命中野怪时，额外造成相当于 30% 物理攻击的物理伤害。对同一野怪每 0.18 秒最多触发一次。
+icon = icons/passive.png
+
+[Effect WildTrace.hunt]
+trigger = onHit
+type = damage
+target = enemy
+unitType = monster
+amount = physicalAttack * 0.30
+kind = physical
+repeat = 0.18
+
+[Attack basic]
+name = 暗爪
+desc = 以双爪刃近身攻击，造成物理伤害。
+aim = unit
+range = 175
+state = Claw.cast
+
+[State Claw.cast]
+time = 0.24
+anim = attack
+
+[Effect Claw.cast.hit]
+trigger = time >= 0.12
+type = damage
+amount = physicalAttack
+kind = physical
+vfx = slash
+vfxColor = #C1A0E6
+vfxAngle = 104
+vfxRadius = 154
+vfxTime = 0.26
+vfxAttach = hand_r
+
+[Skill Q]
+name = 扑击
+desc = 向指定敌人扑去。落地时若仍靠近这个目标，造成物理伤害。
+icon = icons/q.png
+aim = unit
+range = 565
+cooldown = 8.2, 7.8, 7.4, 7, 6.6
+cost = 36, 39, 42, 45, 48
+state = Pounce.cast
+
+[State Pounce.cast]
+time = 0.40
+anim = skill1
+
+[Effect Pounce.cast.dash]
+trigger = time >= 0
+type = dash
+direction = target
+distance = distance - 105
+speed = 1880
+vfx = dashTrail
+vfxColor = #8760CA
+vfxCount = 6
+vfxTime = 0.41
+
+[Effect Pounce.cast.strike]
+trigger = time >= 0.30 && distance <= 220
+type = damage
+amount = 45, 66, 87, 108, 129
+scale = physicalAttack * 0.72
+kind = physical
+onHit = Pounce.flash
+
+[Effect Pounce.flash]
+type = play
+vfx = impact
+vfxColor = #B58EEB
+vfxRadius = 132
+vfxCount = 9
+vfxTime = 0.34
+
+[Skill W]
+name = 暮狼嚎叫
+desc = 发出嚎叫，提高自己的移动速度，持续 2.8 秒。
+icon = icons/w.png
+aim = none
+target = self
+cooldown = 12.5, 12, 11.5, 11, 10.5
+cost = 32, 34, 36, 38, 40
+state = Howl.cast
+
+[State Howl.cast]
+time = 0.16
+anim = skill2
+
+[Effect Howl.cast.haste]
+trigger = time >= 0
+type = stat
+target = self
+stat = moveSpeed
+mul = 1.22, 1.25, 1.28, 1.31, 1.34
+time = 2.8
+
+[Effect Howl.cast.ring]
+trigger = time >= 0
+type = area
+shape = circle
+follow = self
+target = self
+radius = 200
+time = 0.64
+interval = 1
+vfx = aura
+vfxColor = #A48BDB
+vfxRadius = 200
+vfxOpacity = 0.7
+
+[Skill E]
+name = 裂月爪
+desc = 撕裂近处敌人，造成物理伤害并在接下来的 1.65 秒内追加三次流血伤害。
+icon = icons/e.png
+aim = unit
+range = 245
+cooldown = 9.4, 9, 8.6, 8.2, 7.8
+cost = 41, 44, 47, 50, 53
+state = Rend.cast
+
+[State Rend.cast]
+time = 0.26
+anim = skill3
+
+[Effect Rend.cast.claw]
+trigger = time >= 0.13
+type = damage
+amount = 30, 45, 60, 75, 90
+scale = physicalAttack * 0.36
+kind = physical
+onHit = Rend.bleed1, Rend.bleed2, Rend.bleed3, Rend.flash
+
+[Effect Rend.bleed1]
+type = damage
+delay = 0.55
+amount = 10, 14, 18, 22, 26
+scale = physicalAttack * 0.12
+kind = physical
+vfx = impact
+vfxColor = #A84A67
+vfxRadius = 51
+vfxScale = 0.55
+vfxCount = 5
+vfxTime = 0.24
+vfxAttach = chest
+
+[Effect Rend.bleed2]
+type = damage
+delay = 1.10
+amount = 10, 14, 18, 22, 26
+scale = physicalAttack * 0.12
+kind = physical
+vfx = impact
+vfxColor = #A84A67
+vfxRadius = 51
+vfxScale = 0.55
+vfxCount = 5
+vfxTime = 0.24
+vfxAttach = chest
+
+[Effect Rend.bleed3]
+type = damage
+delay = 1.65
+amount = 10, 14, 18, 22, 26
+scale = physicalAttack * 0.12
+kind = physical
+vfx = impact
+vfxColor = #A84A67
+vfxRadius = 51
+vfxScale = 0.55
+vfxCount = 5
+vfxTime = 0.24
+vfxAttach = chest
+
+[Effect Rend.flash]
+type = play
+target = self
+vfx = slash
+vfxColor = #D4B1FA
+vfxRadius = 182
+vfxAngle = 115
+vfxTime = 0.28
+vfxAttach = hand_l
+
+[Skill R]
+name = 月下狩猎
+desc = 向身边释放月光冲击，造成一次物理伤害。接下来 5.5 秒提高自己的攻速与移速。
+icon = icons/r.png
+aim = none
+cooldown = 72, 64, 56
+cost = 85, 95, 105
+state = MoonHunt.cast
+
+[State MoonHunt.cast]
+time = 0.30
+anim = skill4
+
+[Effect MoonHunt.cast.rush]
+trigger = time >= 0.12
+type = stat
+target = self
+stat = moveSpeed
+mul = 1.15, 1.18, 1.21
+time = 5.5
+
+[Effect MoonHunt.cast.frenzy]
+trigger = time >= 0.12
+type = stat
+target = self
+stat = attackSpeed
+mul = 1.29, 1.34, 1.39
+time = 5.5
+
+[Effect MoonHunt.cast.wave]
+trigger = time >= 0.12
+type = area
+shape = circle
+radius = 288
+time = 0.36
+interval = 1
+inside = MoonHunt.hit, MoonHunt.flash
+vfx = groundRing
+vfxColor = #DBE6FF
+vfxRadius = 288
+vfxInnerRadius = 228
+
+[Effect MoonHunt.cast.aura]
+trigger = time >= 0.12
+type = area
+shape = circle
+follow = self
+target = self
+radius = 115
+time = 5.5
+interval = 6
+vfx = aura
+vfxColor = #EEF3FF
+vfxRadius = 132
+vfxRotation = 34
+vfxOpacity = 0.76
+vfxEdgeBrightness = 1.6
+
+[Effect MoonHunt.hit]
+type = damage
+amount = 62, 99, 136
+scale = physicalAttack * 0.55
+kind = physical
+
+[Effect MoonHunt.flash]
+type = play
+vfx = impact
+vfxColor = #D7CBFF
+vfxRadius = 240
+vfxCount = 10
+vfxTime = 0.36
+vfxAttach = ground

@@ -111,9 +111,16 @@ namespace StarPlan
                 ModelPath = modelPath,
                 ModelScale = modelScale ?? Number(document, "Info", "modelScale", 1, true),
                 HasModelScaleOverride = modelScale.HasValue,
+                TeamGlow = document.Get("Model", "teamGlow").Value?.ToLowerInvariant() switch
+                {
+                    "emission" => UnitTeamGlowMode.Emission,
+                    "pale" => UnitTeamGlowMode.Pale,
+                    _ => UnitTeamGlowMode.Off
+                },
                 ModelMotion = new UnitModelMotion(Number(document, "Motion", "bob", 0),
                     Number(document, "Motion", "period", 2.8f, true), Number(document, "Motion", "sway", 0),
-                    Number(document, "Motion", "runLean", 0), Number(document, "Motion", "attackLean", 0)),
+                    Number(document, "Motion", "runLean", 0), Number(document, "Motion", "attackLean", 0),
+                    Number(document, "Motion", "attackCrouch", 0), Number(document, "Motion", "attackLunge", 0) / UnitsPerMeter),
                 ModelYaw = Number(document, "Info", "modelYaw", 0),
                 WaveAdvance = Number(document, "Info", "waveAdvance", 0) / UnitsPerMeter,
                 Animations = animations,

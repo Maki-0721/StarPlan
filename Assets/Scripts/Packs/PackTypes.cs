@@ -57,7 +57,12 @@ namespace StarPlan
         public bool Primitive => ModelPath == null;
         public HeroMaterialMode Material { get; }
         public float ModelScale { get; }
+        public float ModelYaw { get; }
+        public float PortraitYaw { get; }
+        public string WeaponNode { get; }
         public float ModelScaleFor(SkinPack skin) => skin?.ModelScale ?? ModelScale;
+        public float ModelYawFor(SkinPack skin) => skin?.ModelYaw ?? ModelYaw;
+        public float PortraitYawFor(SkinPack skin) => skin?.PortraitYaw ?? PortraitYaw;
         public HeroMaterialMode MaterialFor(SkinPack skin) => skin?.Material ?? Material;
         public IReadOnlyDictionary<string, string> Animations { get; }
         public IReadOnlyList<string> HiddenModelNodes { get; }
@@ -83,7 +88,8 @@ namespace StarPlan
             string modelPath, string portraitPath, IReadOnlyDictionary<string, string> animations,
             IReadOnlyDictionary<string, string> textures, IReadOnlyDictionary<string, string> sounds,
             IReadOnlyDictionary<string, string> vfxColors, IReadOnlyList<SkinPack> skins, BattleBook battle,
-            IReadOnlyList<string> hiddenModelNodes, HeroMaterialMode? material = null, float modelScale = 1)
+            IReadOnlyList<string> hiddenModelNodes, HeroMaterialMode? material = null, float modelScale = 1,
+            string weaponNode = null, float modelYaw = 0, float portraitYaw = 0)
             : base(id, name, format, file, packageRoot)
         {
             Roles = roles;
@@ -91,6 +97,9 @@ namespace StarPlan
             ModelPath = modelPath;
             Material = material ?? (modelPath == null ? HeroMaterialMode.Lit : HeroMaterialMode.Painted);
             ModelScale = modelScale;
+            WeaponNode = weaponNode;
+            ModelYaw = modelYaw;
+            PortraitYaw = portraitYaw;
             PortraitPath = portraitPath;
             Animations = animations;
             HiddenModelNodes = hiddenModelNodes;
@@ -117,6 +126,7 @@ namespace StarPlan
         public string PreviewPath { get; }
         public MapLightPreset LightPreset { get; }
         public float CameraYaw { get; }
+        public float UnitScale { get; }
         public string SkyboxPath { get; }
         public string FlowNode { get; }
         public float FlowSpeed { get; }
@@ -131,7 +141,7 @@ namespace StarPlan
             Vector3 teamACrystal, Vector3 teamBCrystal, Vector3 cameraMin, Vector3 cameraMax, float crystalHealth,
             float shopRadius, string scenePath, string collisionPath, IReadOnlyList<MapBox> boxes, string previewPath,
             MapLightPreset lightPreset, MatchMapData match, IReadOnlyList<string> tags,
-            string skyboxPath = null, string flowNode = null, float flowSpeed = 0, float cameraYaw = 45f)
+            string skyboxPath = null, string flowNode = null, float flowSpeed = 0, float cameraYaw = 0, float unitScale = 1f)
             : base(id, name, format, file, packageRoot)
         {
             TeamASpawn = teamASpawn;
@@ -145,6 +155,7 @@ namespace StarPlan
             PreviewPath = previewPath;
             LightPreset = lightPreset;
             CameraYaw = cameraYaw;
+            UnitScale = unitScale;
             SkyboxPath = skyboxPath;
             FlowNode = flowNode;
             FlowSpeed = flowSpeed;

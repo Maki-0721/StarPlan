@@ -62,7 +62,7 @@ namespace StarPlan
             cameraSpeedValue = Caption(camera, "Camera speed value", "", 19, .899f, .13f, .972f, .87f,
                 StarTheme.Title, TextAnchor.MiddleRight);
 
-            Caption(panel, "Background title", "主菜单背景", 22, .049f, .844f, .225f, .944f, StarTheme.Title, heading: true);
+            Caption(panel, "Background title", "菜单和大厅背景", 22, .049f, .844f, .232f, .944f, StarTheme.Title, heading: true);
             Button(panel, "设置背景", "更换背景", .235f, .852f, .394f, .944f, background);
             Button(panel, "清除背景", "恢复星云", .406f, .852f, .566f, .944f, resetBackground);
             Button(panel, "应用设置", "应用", .797f, .847f, .951f, .947f,

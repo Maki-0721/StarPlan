@@ -20,7 +20,7 @@ namespace StarPlan
 
         void InitializeMatch()
         {
-            matchView = new MatchView(transform, lobby.UiFont, () => { matchView.CloseMenu(); }, Surrender, LevelSkill);
+            matchView = new MatchView(transform, lobby.UiFont, () => { matchView.CloseMenu(); }, Surrender, LevelSkill, portraits);
             matchShop = new TrialShopView(matchView.ShopRoot, lobby.UiFont, () => matchShop.Close(),
                 null, BuyMatchItem, SellMatchItem);
         }
@@ -49,7 +49,7 @@ namespace StarPlan
         }
 
         void DrawDraft() => matchView.ShowDraft(map, draft, difficulty, RandomPick ? Array.Empty<string>() : MatchDraft.EligibleSeats(map, hero),
-            OpenDraft, option => { difficulty = option; DrawDraft(); }, () => _ = OpenMatchAsync(), ReturnFromMatch);
+            OpenDraft, option => { difficulty = option; DrawDraft(); }, () => _ = OpenMatchAsync(), ReturnFromMatch, skin);
 
         async Task OpenMatchAsync()
         {
@@ -90,6 +90,8 @@ namespace StarPlan
                 trial = new BattleTrial(world, match);
                 matchView.Loading("正在准备兵线和野怪模型", .93f);
                 await trial.PreloadMatchModelsAsync();
+                matchView.Loading("正在预热技能特效", .97f);
+                await trial.PrewarmEffectsAsync();
                 readouts = new BattleReadouts(matchView.Marks, view, lobby.UiFont, world, trial);
                 orders.Clear();
                 move = Vector2.zero;

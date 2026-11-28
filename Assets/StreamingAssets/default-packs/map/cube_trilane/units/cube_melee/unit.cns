@@ -1,8 +1,7 @@
 [Info]
 id = cube_melee
-name = 近战方块
+name = 星灵近卫
 kind = minion
-model = cube
 
 [Stats]
 maxHealth = 135
@@ -24,3 +23,15 @@ exp = 22
 [Growth]
 maxHealth = 7
 physicalAttack = 1
+
+[Model]
+scale = 0.86
+sharedModel = models/minion_melee.glb
+teamGlow = pale
+
+[Motion]
+bob = 0.11
+period = 2.4
+sway = 2
+runLean = 9
+attackLean = 10

@@ -22,7 +22,8 @@ namespace StarPlan
             menuBackground = StarBackgroundChoice.Load(backgroundPreference);
             mainMenu = new StarMainMenu(transform, OpenMode, OpenHeroes, OpenMaps, PickMenuBackground,
                 () => ApplyMenuBackground(null, null), ReadFromMainMenu, PickFolder, PickZip, SaveDesktopSettings);
-            codex = new StarCodexView(transform, ReturnToMain, ChangeMenuBackground);
+            lobby.BindBackground(mainMenu.Background);
+            codex = new StarCodexView(transform, ReturnToMain, ChangeMenuBackground, portraits);
             ReturnToMain();
         }
 

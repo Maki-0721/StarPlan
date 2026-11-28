@@ -1,0 +1,257 @@
+[State star_trace]
+name = 拾星痕
+desc = 普攻在非建筑敌人身上留下自己的星痕。对同一目标的第三次普攻消耗星痕，造成额外物理伤害。
+icon = icons/passive.png
+time = 0
+
+[Attack basic]
+name = 月弦
+desc = 向选定敌人发射追踪箭，造成物理伤害，并为拾星痕累积一层。
+aim = unit
+range = 575
+state = Bow
+
+[State Bow]
+time = 0.24
+anim = attack
+
+[Effect Bow.shot]
+trigger = time >= 0.15
+type = projectile
+speed = 2100
+range = 665
+width = 42
+homing = true
+onHit = BowHit, TraceOne, TraceTwo, TraceFlash, TraceWrite
+vfx = projectile
+vfxColor = #90D3FF
+vfxWidth = 27
+vfxTrailLength = 171
+vfxCount = 8
+vfxAttach = hand_l
+
+[Effect BowHit]
+type = damage
+amount = (target.shixingMark >= 2 && target.isStructure == 0) * (24 + physicalAttack * 0.26)
+scale = physicalAttack
+kind = physical
+
+[Effect TraceOne]
+trigger = target.shixingMark < 1 && target.isStructure == 0
+type = play
+target = enemy
+vfx = stunStars
+vfxColor = #A9DEFF
+vfxScale = 0.68
+vfxCount = 1
+vfxTime = 0.9
+vfxAttach = chest
+
+[Effect TraceTwo]
+trigger = target.shixingMark >= 1 && target.shixingMark < 2 && target.isStructure == 0
+type = play
+target = enemy
+vfx = stunStars
+vfxColor = #A9DEFF
+vfxScale = 0.73
+vfxCount = 2
+vfxTime = 0.9
+vfxAttach = chest
+
+[Effect TraceFlash]
+trigger = target.shixingMark >= 2 && target.isStructure == 0
+type = play
+target = enemy
+vfx = impact
+vfxColor = #C2EBFF
+vfxRadius = 94
+vfxTime = 0.38
+vfxCount = 13
+
+[Effect TraceWrite]
+trigger = target.isStructure == 0
+type = setVar
+on = target
+var = shixingMark
+set = (target.shixingMark + 1) * (target.shixingMark < 2)
+
+[Skill Q]
+name = 穿穹星箭
+desc = 向指定方向射出穿透星箭，对直线上的敌人造成物理伤害。
+icon = icons/q.png
+aim = direction
+range = 1040
+width = 82
+cooldown = 7.8, 7.4, 7, 6.6, 6.2
+cost = 38
+state = Arrow
+
+[State Arrow]
+time = 0.24
+anim = skill1
+
+[Effect Arrow.shot]
+trigger = time >= 0.12
+type = projectile
+speed = 1620
+pierce = true
+onHit = ArrowHit, ArrowLight
+vfx = projectile
+vfxColor = #70C8FF
+vfxScale = 1.16
+vfxWidth = 57
+vfxTrailLength = 271
+vfxCount = 11
+vfxAttach = hand_l
+
+[Effect ArrowHit]
+type = damage
+amount = 42, 62, 82, 102, 122
+scale = physicalAttack * 0.80
+kind = physical
+
+[Effect ArrowLight]
+type = play
+vfx = impact
+vfxColor = #8FD7FF
+vfxRadius = 86
+vfxScale = 0.82
+vfxCount = 7
+vfxTime = 0.29
+
+[Skill W]
+name = 月弧退步
+desc = 朝瞄准方向的反方向跃退至多 2.7 米，可在追兵靠近时拉开距离。
+icon = icons/w.png
+aim = direction
+range = 580
+cooldown = 15, 14, 13, 12, 11
+cost = 30
+state = StepBack
+
+[State StepBack]
+time = 0.34
+anim = skill2
+
+[Effect StepBack.dash]
+trigger = time >= 0.033
+type = dash
+direction = back
+distance = 270
+speed = 1350
+vfx = dashTrail
+vfxColor = #9DCAFF
+vfxTime = 0.28
+vfxCount = 4
+
+[Effect StepBack.ring]
+trigger = time >= 0.26
+type = area
+radius = 66
+time = 0.16
+follow = self
+target = self
+onEnter = StepLight
+
+[Effect StepLight]
+type = play
+vfx = groundRing
+vfxColor = #AAD8FF
+vfxRadius = 92
+vfxTime = 0.27
+vfxAttach = ground
+
+[Skill E]
+name = 缚星网
+desc = 在指定地点铺下星网，持续 2.4 秒。进入的敌人会被减速，停留在网内会刷新减速。
+icon = icons/e.png
+aim = point
+range = 760
+radius = 224
+cooldown = 12, 11.5, 11, 10.5, 10
+cost = 45
+state = Net
+
+[State Net]
+time = 0.30
+anim = skill3
+
+[Effect Net.area]
+trigger = time >= 0.16
+type = area
+radius = 224
+time = 2.4
+interval = 0.3
+onEnter = NetSlow
+inside = NetSlow
+vfx = field
+vfxColor = #74BAFF
+vfxRotation = -18
+vfxOpacity = 0.70
+
+[Effect Net.light]
+trigger = time >= 0.16
+type = play
+vfx = groundRing
+vfxColor = #9FD9FF
+vfxRadius = 224
+vfxTime = 0.38
+vfxAttach = ground
+
+[Effect NetSlow]
+type = addStatus
+status = slow
+amount = 28, 32, 36, 40, 44
+time = 0.40
+repeat = 0.18
+
+[Skill R]
+name = 星雨回廊
+desc = 向指定区域落下星雨，持续 2.6 秒，每 0.5 秒对其中的敌人造成物理伤害。
+icon = icons/r.png
+aim = point
+range = 1000
+radius = 295
+cooldown = 72, 64, 56
+cost = 90
+state = Rain
+
+[State Rain]
+time = 0.42
+anim = skill4
+
+[Effect Rain.area]
+trigger = time >= 0.28
+type = area
+radius = 295
+time = 2.6
+interval = 0.5
+inside = RainHit
+vfx = field
+vfxColor = #78C8FF
+vfxRotation = 22
+vfxOpacity = 0.66
+
+[Effect Rain.light]
+trigger = time >= 0.28
+type = play
+vfx = pillar
+vfxColor = #9DE2FF
+vfxRadius = 250
+vfxWidth = 46
+vfxHeight = 490
+vfxTime = 0.8
+vfxCount = 6
+vfxAttach = ground
+
+[Effect RainHit]
+type = damage
+amount = 19, 27, 35
+scale = physicalAttack * 0.18
+kind = physical
+vfx = pillar
+vfxColor = #B7E9FF
+vfxWidth = 48
+vfxHeight = 400
+vfxTime = 0.33
+vfxAttach = ground

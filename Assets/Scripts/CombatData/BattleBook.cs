@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace StarPlan
 {
@@ -153,6 +154,14 @@ namespace StarPlan
         public BattleTarget? Target { get; }
         public BattleUnitType? UnitTypes { get; }
 
+        internal bool HasVisual { get; }
+        internal string VisualColor { get; set; }
+        internal string VisualAttach { get; set; }
+        internal string VisualTexture { get; set; }
+        internal string VisualProp { get; set; }
+        internal string VisualAssetRoot { get; set; }
+        internal string VisualPropAnim { get; set; }
+
         internal BattleEffect(string name, string file, int line, int order, BattleEffectType type, BattleTriggerKind triggerKind,
             BattleExpression condition, float chance, float delay, float repeat, BattleTarget? target, BattleUnitType? unitTypes,
             IReadOnlyDictionary<string, string> fields, IReadOnlyDictionary<string, IReadOnlyList<BattleExpression>> expressions,
@@ -171,6 +180,8 @@ namespace StarPlan
             Target = target;
             UnitTypes = unitTypes;
             this.fields = fields;
+            HasVisual = fields.Keys.Any(key => key.StartsWith("vfx", StringComparison.OrdinalIgnoreCase) ||
+                key.StartsWith("prop", StringComparison.OrdinalIgnoreCase));
             this.expressions = expressions;
             this.references = references;
         }

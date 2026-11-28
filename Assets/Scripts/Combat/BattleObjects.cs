@@ -10,6 +10,7 @@ namespace StarPlan
         public Vector2 Position { get; internal set; }
         public Vector2 Direction { get; internal set; }
         public float Width { get; internal set; }
+        public BattleVfxSpec Visual { get; internal set; }
         internal BattleRun Run;
         internal BattleActor Homing;
         internal BattleTarget Target;
@@ -29,7 +30,9 @@ namespace StarPlan
         public float Radius { get; internal set; }
         public float Length { get; internal set; }
         public float Width { get; internal set; }
+        public BattleVfxSpec Visual { get; internal set; }
         public string Shape { get; internal set; }
+        public bool Global => string.Equals(Shape, "global", System.StringComparison.OrdinalIgnoreCase);
         internal BattleRun Run;
         internal BattleTarget Target;
         internal BattleUnitType UnitTypes;
@@ -80,8 +83,13 @@ namespace StarPlan
         public string Anim { get; }
         public string Vfx { get; }
         public string Sound { get; }
+        public float Radius { get; }
+        public BattleVfxSpec Visual { get; }
+        public Vector2 Direction { get; }
+        public bool PropOnly { get; }
 
-        internal BattlePlayEvent(BattleActor actor, BattleActor target, Vector2 position, string anim, string vfx, string sound)
+        internal BattlePlayEvent(BattleActor actor, BattleActor target, Vector2 position, string anim, string vfx, string sound, float radius,
+            BattleVfxSpec visual = null, Vector2 direction = default, bool propOnly = false)
         {
             Actor = actor;
             Target = target;
@@ -89,6 +97,10 @@ namespace StarPlan
             Anim = anim;
             Vfx = vfx;
             Sound = sound;
+            Radius = radius;
+            Visual = visual;
+            Direction = direction;
+            PropOnly = propOnly;
         }
     }
 }

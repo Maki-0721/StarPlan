@@ -1,0 +1,275 @@
+[Var]
+glimmer = 1
+
+[State Lamplight]
+name = 提灯余辉
+desc = 普攻命中会回复 22 点法力，每 5 秒最多回复一次。
+icon = icons/passive.png
+
+[State Lamplight.rest]
+time = 5
+
+[Effect Lamplight.rest.ready]
+trigger = onEnd
+type = setVar
+var = glimmer
+set = 1
+
+[Attack basic]
+name = 飞萤
+desc = 发出飞萤，命中后造成物理伤害。
+aim = unit
+range = 525
+width = 35
+state = Basic.fire
+
+[State Basic.fire]
+time = 0.32
+anim = attack
+
+[Effect Basic.fire.shot]
+trigger = time >= 0.16
+type = projectile
+speed = 1700
+homing = true
+onHit = Basic.hit, Basic.refill, Basic.spend, Basic.rest
+vfx = projectile
+vfxColor = #F7D98E
+vfxWidth = 32
+vfxTrailLength = 146
+vfxCount = 6
+
+[Effect Basic.hit]
+type = damage
+kind = physical
+scale = physicalAttack
+
+[Effect Basic.refill]
+trigger = onHit && glimmer > 0
+type = setVar
+var = mana
+add = 22
+
+[Effect Basic.spend]
+trigger = onHit && glimmer > 0
+type = setVar
+var = glimmer
+set = 0
+
+[Effect Basic.rest]
+trigger = onHit && glimmer > 0
+type = setState
+state = Lamplight.rest
+
+[Skill Q]
+name = 引路微光
+desc = 选中一名友方英雄，为其恢复生命值。萤灯也可以治疗自己。
+icon = icons/q.png
+aim = unit
+target = ally
+unitType = hero
+range = 655
+cost = 48
+cooldown = 8, 7.5, 7, 6.5, 6
+state = Q.cast
+
+[State Q.cast]
+time = 0.32
+anim = skill1
+
+[Effect Q.cast.heal]
+trigger = time >= 0.16
+type = heal
+target = ally
+unitType = hero
+amount = 72, 101, 130, 159, 188
+scale = magicAttack * 0.60
+vfx = healSparkle
+vfxColor = #F9E49A
+vfxCount = 13
+vfxRadius = 134
+vfxTime = 0.65
+vfxAttach = chest
+
+[Effect Q.cast.flash]
+trigger = time >= 0.16
+type = play
+target = ally
+vfx = beam
+vfxColor = #FFEAA7
+vfxWidth = 21
+vfxTime = 0.33
+vfxOpacity = 0.72
+
+[Skill W]
+name = 借光护衣
+desc = 为选中的友方英雄施加一层持续 2.6 秒的护盾。
+icon = icons/w.png
+aim = unit
+target = ally
+unitType = hero
+range = 630
+cost = 53
+cooldown = 12, 11.5, 11, 10.5, 10
+state = W.cast
+
+[State W.cast]
+time = 0.31
+anim = skill2
+
+[Effect W.cast.shield]
+trigger = time >= 0.14
+type = shield
+target = ally
+unitType = hero
+amount = 94, 119, 144, 169, 194
+scale = magicAttack * 0.55
+time = 2.6
+vfx = shield
+vfxColor = #FFDD7E
+vfxTime = 2.6
+vfxOpacity = 0.26
+vfxEdgeBrightness = 1.8
+
+[Effect W.cast.flash]
+trigger = time >= 0.14
+type = play
+target = ally
+vfx = groundRing
+vfxColor = #EFC761
+vfxRadius = 116
+vfxTime = 0.38
+
+[Skill E]
+name = 萤照缓流
+desc = 在指定地点留下持续 2.3 秒的灯圈，敌人首次踏入时受法术伤害，在圈内持续减速。
+icon = icons/e.png
+aim = point
+range = 660
+radius = 260
+cost = 54
+cooldown = 14, 13, 12, 11, 10
+state = E.cast
+
+[State E.cast]
+time = 0.40
+anim = skill3
+
+[Effect E.cast.circle]
+trigger = time >= 0.19
+type = area
+radius = 260
+time = 2.3
+interval = 0.5
+onEnter = E.damage
+inside = E.slow
+vfx = field
+vfxColor = #FFD774
+vfxRadius = 260
+vfxInnerRadius = 206
+vfxRotation = 22
+vfxOpacity = 0.76
+
+[Effect E.damage]
+repeat = 3
+type = damage
+kind = magic
+amount = 33, 47, 61, 75, 89
+scale = magicAttack * 0.35
+
+[Effect E.slow]
+type = addStatus
+target = enemy
+status = slow
+amount = 37
+time = 0.61
+
+[Effect E.cast.flash]
+trigger = time >= 0.19
+type = play
+vfx = groundRing
+vfxColor = #FFE9A4
+vfxRadius = 260
+vfxTime = 0.34
+vfxAttach = ground
+
+[Skill R]
+name = 群体复苏
+desc = 在自身周围点亮提灯，先后两次为光圈内存活的友方英雄恢复生命值。
+icon = icons/r.png
+aim = none
+target = self
+radius = 610
+cost = 108
+cooldown = 103, 92, 81
+state = R.cast
+
+[State R.cast]
+time = 0.55
+anim = skill4
+
+[Effect R.cast.circle]
+trigger = time >= 0.29
+type = area
+radius = 610
+time = 1.36
+follow = self
+interval = 1
+target = ally
+unitType = hero
+inside = R.heal
+
+[Effect R.heal]
+type = heal
+target = ally
+unitType = hero
+amount = 94, 133, 172
+scale = magicAttack * 0.35
+vfx = healSparkle
+vfxColor = #FFEC9C
+vfxScale = 1.22
+vfxCount = 13
+vfxRadius = 151
+vfxTime = 0.64
+vfxAttach = chest
+
+[Effect R.cast.flash]
+trigger = time >= 0.33
+type = play
+target = self
+vfx = groundRing
+vfxColor = #FFD770
+vfxRadius = 610
+vfxInnerRadius = 442
+vfxTime = 0.64
+vfxRotation = 24
+vfxAttach = ground
+
+[Effect R.cast.echo]
+trigger = time >= 0.33
+delay = 1
+type = play
+target = self
+vfx = groundRing
+vfxColor = #FFEA98
+vfxRadius = 610
+vfxInnerRadius = 515
+vfxTime = 0.68
+vfxRotation = -21
+vfxAttach = ground
+
+[Effect R.cast.beacon]
+trigger = time >= 0.29
+type = play
+target = self
+vfx = pillar
+vfxColor = #FFE49A
+vfxHeight = 365
+vfxWidth = 80
+vfxTime = 1.36
+vfxOpacity = 0.73
+vfxAttach = ground
+prop = props/prop_lantern_spirit.glb
+propScale = 1.05
+propTime = 1.65
+propAnim = orbit

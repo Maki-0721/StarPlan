@@ -1,0 +1,253 @@
+[State Bastion]
+name = 垒心
+desc = 生命值不高于 35% 时，获得额外护甲和法术抗性。
+icon = icons/passive.png
+
+[Effect Bastion.armor]
+trigger = healthPercent <= 35
+repeat = 0.5
+type = stat
+stat = armor
+add = 18 + 1.2 * level
+time = 0.54
+
+[Effect Bastion.resist]
+trigger = healthPercent <= 35
+repeat = 0.5
+type = stat
+stat = magicResist
+add = 12 + 0.8 * level
+time = 0.54
+
+[Attack basic]
+name = 塔盾重击
+desc = 用盾缘击打近处目标，造成物理伤害。
+aim = unit
+range = 170
+state = Basic.swing
+
+[State Basic.swing]
+time = 0.37
+anim = attack
+
+[Effect Basic.swing.hit]
+trigger = time >= 0.23
+type = damage
+kind = physical
+scale = physicalAttack
+vfx = slash
+vfxColor = #B2C8FF
+vfxAngle = 92
+vfxRadius = 142
+vfxTime = 0.25
+vfxAttach = hand_l
+
+[Skill Q]
+name = 壁星盾击
+desc = 盾击一名近处敌方单位，造成物理伤害与短暂眩晕。
+icon = icons/q.png
+aim = unit
+range = 215
+cost = 35
+cooldown = 8, 7.75, 7.5, 7.25, 7
+state = Q.cast
+
+[State Q.cast]
+time = 0.33
+anim = skill1
+
+[Effect Q.cast.hit]
+trigger = time >= 0.15
+type = damage
+kind = physical
+amount = 54, 77, 100, 123, 146
+scale = physicalAttack * 0.48
+
+[Effect Q.cast.stun]
+trigger = time >= 0.15
+type = addStatus
+target = enemy
+status = stun
+time = 0.80, 0.88, 0.96, 1.04, 1.12
+vfx = stunStars
+vfxColor = #F8D68C
+vfxTime = 0.84
+vfxCount = 3
+vfxAttach = chest
+
+[Effect Q.cast.flash]
+trigger = time >= 0.15
+type = play
+vfx = impact
+vfxColor = #82ADFF
+vfxRadius = 102
+vfxTime = 0.27
+vfxCount = 8
+
+[Skill W]
+name = 星图挑衅
+desc = 张开短暂的星图光环，嘲讽进入光环的敌方英雄，迫使他们靠近并攻击星垣。
+icon = icons/w.png
+aim = none
+target = self
+cost = 55
+cooldown = 16, 15, 14, 13, 12
+state = W.cast
+
+[State W.cast]
+time = 0.34
+anim = skill2
+
+[Effect W.cast.aura]
+trigger = time >= 0.13
+type = area
+radius = 310
+time = 0.50
+follow = self
+target = enemy
+unitType = hero
+onEnter = W.taunt
+
+[Effect W.taunt]
+type = addStatus
+target = enemy
+unitType = hero
+status = taunt
+time = 1.05, 1.14, 1.23, 1.32, 1.41
+vfx = beam
+vfxColor = #84B4FF
+vfxWidth = 38
+vfxTime = 0.68
+vfxAttach = chest
+
+[Effect W.cast.flash]
+trigger = time >= 0.13
+type = play
+target = self
+vfx = aura
+vfxColor = #557ED9
+vfxRadius = 310
+vfxTime = 0.55
+vfxOpacity = 0.65
+
+[Skill E]
+name = 踏垣冲撞
+desc = 朝选定方向冲锋，在停下的位置撞击附近敌人，造成物理伤害并降低移速。
+icon = icons/e.png
+aim = direction
+range = 465
+cost = 50
+cooldown = 13, 12.5, 12, 11.5, 11
+state = E.cast
+
+[State E.cast]
+time = 0.47
+anim = skill3
+
+[Effect E.cast.dash]
+trigger = time >= 0.06
+type = dash
+distance = 405
+speed = 1940
+direction = aim
+vfx = dashTrail
+vfxColor = #648CED
+vfxCount = 5
+vfxTime = 0.34
+
+[Effect E.cast.zone]
+trigger = time >= 0.28
+type = area
+radius = 175
+time = 0.17
+follow = self
+onEnter = E.damage, E.slow, E.flash
+
+[Effect E.damage]
+type = damage
+kind = physical
+amount = 53, 76, 99, 122, 145
+scale = physicalAttack * 0.55
+
+[Effect E.slow]
+type = addStatus
+target = enemy
+status = slow
+amount = 30
+time = 1.35
+
+[Effect E.flash]
+type = play
+vfx = impact
+vfxColor = #9BC4FF
+vfxRadius = 175
+vfxCount = 9
+vfxTime = 0.33
+repeat = 0.45
+
+[Skill R]
+name = 星垣壁垒
+desc = 展开壁垒，为全队存活的友方英雄赋予持续 3.2 秒的护盾，无距离限制。
+icon = icons/r.png
+aim = none
+target = self
+cost = 100
+cooldown = 91, 81, 71
+state = R.cast
+
+[State R.cast]
+time = 0.50
+anim = skill4
+
+[Effect R.cast.zone]
+trigger = time >= 0.26
+type = area
+shape = global
+time = 0.14
+follow = self
+target = ally
+unitType = hero
+onEnter = R.shield
+
+[Effect R.shield]
+type = shield
+target = ally
+unitType = hero
+amount = 95, 153, 211
+scale = self.maxHealth * 0.11
+time = 3.2
+vfx = shield
+vfxColor = #7BA9FF
+vfxScale = 1.17
+vfxTime = 3.2
+vfxOpacity = 0.23
+vfxEdgeBrightness = 1.9
+vfxAttach = chest
+
+[Effect R.cast.flash]
+trigger = time >= 0.26
+type = play
+target = self
+vfx = pillar
+vfxColor = #E6B75C
+vfxHeight = 310
+vfxWidth = 207
+vfxTime = 0.55
+vfxAttach = ground
+prop = props/prop_star_wall.glb
+propScale = 3.1
+propTime = 2.15
+propAnim = rise
+propForward = 190
+propYaw = 90
+
+[Effect R.cast.seal]
+trigger = time >= 0.26
+type = play
+target = self
+vfx = groundRing
+vfxColor = #6D9AF4
+vfxRadius = 228
+vfxInnerRadius = 172
+vfxTime = 0.79
+vfxAttach = ground

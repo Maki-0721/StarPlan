@@ -14,10 +14,12 @@ namespace StarPlan
         const int TerrainLayer = 28;
         const int ObstacleLayer = 27;
         const int GroundMask = 1 << TerrainLayer;
-        internal const int TerrainMask = GroundMask | (1 << ObstacleLayer);
+        const int ObstacleMask = 1 << ObstacleLayer;
+        internal const int TerrainMask = GroundMask | ObstacleMask;
         const float Radius = 0.37f;
         const float Skin = 0.025f;
         const float Height = 1.45f;
+        const float FloorNormal = 0.59f;
         internal const float Step = 1f / 30f;
         readonly GameObject root;
         readonly Camera camera;
@@ -36,7 +38,7 @@ namespace StarPlan
         AmbientMode previousAmbientMode;
         Color previousAmbientColor;
         bool lightingApplied;
-        Animation[] motions = Array.Empty<Animation>();
+        PackAnimationPlayer motion;
         ModelNodes modelNodes;
         Vector2 cameraMin;
         Vector2 cameraMax;
@@ -51,14 +53,14 @@ namespace StarPlan
         Vector3 position;
         Vector2 facing;
         bool moving;
-        bool animated;
-        float motionUntil;
+        bool playerAlive = true;
         BattleState form;
 
         internal Vector3 Position => position;
         internal Transform Root => root.transform;
         internal Transform Player => player;
         internal float PlayerReadoutHeight { get; private set; }
+        internal float UnitScale => map.UnitScale;
         internal Vector2 MapMin => navigationMin * 100;
         internal Vector2 MapMax => navigationMax * 100;
         internal Vector2 CameraMapMin => cameraMin * 100;
@@ -114,14 +116,16 @@ namespace StarPlan
             }
 
             string model = skin?.Cube == true ? null : skin?.ModelPath ?? hero.ModelPath;
-            float modelScale = hero.ModelScaleFor(skin);
+            float modelScale = hero.ModelScaleFor(skin) * UnitScale;
             playerModel.localScale = Vector3.one * modelScale;
             if (model != null)
             {
+                float modelYaw = hero.ModelYawFor(skin);
+                playerModel.localRotation = Quaternion.Euler(0, modelYaw, 0);
                 string modelRoot = skin?.ModelPath != null ? skin.PackageRoot : hero.PackageRoot;
                 string source = skin?.ModelPath != null ? skin.SourceFile : hero.SourceFile;
                 models.Add(await LoadModel(model, modelRoot, source, playerModel, true));
-                motions = playerModel.GetComponentsInChildren<Animation>();
+                motion = new PackAnimationPlayer(playerModel, hero.Animations, skin?.Animations, modelYaw);
                 modelNodes = new ModelNodes(playerModel, skin?.HiddenModelNodes ?? hero.HiddenModelNodes);
                 MeasurePlayerModel();
             }
@@ -150,7 +154,7 @@ namespace StarPlan
                 await sceneryEffects.ApplyAsync(scenery, map);
             }
             LookAtPlayer(true);
-            PlayMovement(false);
+            motion?.Move(null, false);
         }
 
         void ApplyLighting()
@@ -276,8 +280,8 @@ namespace StarPlan
         {
             if (!Place(requested, out var position)) position = requested;
             var node = crystal
-                ? Shape(PrimitiveType.Cube, root.transform, name, position + Vector3.up * 0.8f,
-                    new Vector3(0.85f, 0.85f, 0.85f), color)
+                ? Shape(PrimitiveType.Cube, root.transform, name, position + Vector3.up * (0.8f * UnitScale),
+                    Vector3.one * (0.85f * UnitScale), color)
                 : Shape(PrimitiveType.Cylinder, root.transform, name, position + Vector3.up * 0.025f,
                     new Vector3(1.2f, 0.025f, 1.2f), color);
             if (crystal) node.transform.rotation = Quaternion.Euler(25, 45, 25);
@@ -310,9 +314,7 @@ namespace StarPlan
             if (GroundSurface(requested, out var surface))
             {
                 grounded = surface.point;
-                return surface.normal.y > 0.59f &&
-                    !Physics.CheckCapsule(grounded + Vector3.up * (Radius + Skin), grounded + Vector3.up * (Height - Radius),
-                        Radius, TerrainMask, QueryTriggerInteraction.Ignore);
+                return surface.normal.y > FloorNormal && !BodyOverlaps(grounded, TerrainMask);
             }
             grounded = requested;
             return false;
@@ -408,12 +410,14 @@ namespace StarPlan
             position = GroundPoint(at);
             facing = direction;
             moving = (position - previous).sqrMagnitude > 0.000001f;
-            player.gameObject.SetActive(alive);
-            if (form != state)
+            if (playerAlive != alive)
             {
-                form = state;
-                animated = false;
+                motion?.Reset();
+                if (!alive) motion?.Play("death");
+                playerAlive = alive;
             }
+            form = state;
+            UpdatePlayerVisibility();
         }
 
         internal void ApplyModelStates(IEnumerable<BattleState> states)
@@ -440,11 +444,42 @@ namespace StarPlan
             float distance = delta.magnitude;
             if (distance < 0.0001f) return at;
             Vector3 direction = delta / distance;
-            if (Physics.CapsuleCast(at + Vector3.up * (Radius + Skin), at + Vector3.up * (Height - Radius),
-                Radius, direction, out var hit, distance, TerrainMask, QueryTriggerInteraction.Ignore))
-                distance = Mathf.Max(0, hit.distance - Skin);
-            return Place(at + direction * distance, out var grounded) ? grounded : at;
+            bool hitTerrain = BodyCast(at, direction, distance, TerrainMask, out var hit);
+            float travel = hitTerrain ? Mathf.Max(0, hit.distance - Skin) : distance;
+            bool placed = Place(at + direction * travel, out var grounded);
+            if (!hitTerrain && placed) return grounded;
+            if (TryFloorStep(at, direction, distance, out var stepped)) return stepped;
+            return placed ? grounded : at;
         }
+
+        bool TryFloorStep(Vector3 from, Vector3 direction, float distance, out Vector3 to)
+        {
+            to = from;
+            if (!GroundSurface(from + direction * distance, out var floor) ||
+                floor.normal.y <= FloorNormal || Mathf.Abs(floor.point.y - from.y) > Radius)
+                return false;
+
+            // When descending a short stair the grounded capsule temporarily overlaps the old tread.
+            // Sweep above that tread while retaining the original blocker checks at walking height.
+            if (BodyOverlaps(floor.point, ObstacleMask) ||
+                BodyCast(from, direction, distance, ObstacleMask, out _))
+                return false;
+            Vector3 raised = from + Vector3.up * Radius;
+            if (BodyOverlaps(raised, TerrainMask) ||
+                BodyCast(raised, direction, distance, TerrainMask, out _) ||
+                BodyOverlaps(raised + direction * distance, TerrainMask))
+                return false;
+            to = floor.point;
+            return true;
+        }
+
+        static bool BodyOverlaps(Vector3 feet, int mask) =>
+            Physics.CheckCapsule(feet + Vector3.up * (Radius + Skin), feet + Vector3.up * (Height - Radius),
+                Radius, mask, QueryTriggerInteraction.Ignore);
+
+        static bool BodyCast(Vector3 feet, Vector3 direction, float distance, int mask, out RaycastHit hit) =>
+            Physics.CapsuleCast(feet + Vector3.up * (Radius + Skin), feet + Vector3.up * (Height - Radius),
+                Radius, direction, out hit, distance, mask, QueryTriggerInteraction.Ignore);
 
         internal void Render()
         {
@@ -452,7 +487,8 @@ namespace StarPlan
             player.position = Vector3.Lerp(previous, position, fraction);
             if (facing.sqrMagnitude > .0001f)
                 player.rotation = Quaternion.LookRotation(new Vector3(facing.x, 0, facing.y), Vector3.up);
-            if (player.gameObject.activeSelf) PlayMovement(moving);
+            UpdatePlayerVisibility();
+            if (playerAlive) motion?.Move(form, moving);
             LookAtPlayer();
         }
 
@@ -463,44 +499,23 @@ namespace StarPlan
             immediateCameraFocus = false;
         }
 
-        void PlayMovement(bool run)
-        {
-            if (motions.Length == 0 || Time.time < motionUntil || animated && run == wasRunning) return;
-            animated = true;
-            wasRunning = run;
-            string action = run ? form?.Run : form?.Idle;
-            string name = AnimationName(string.IsNullOrEmpty(action) ? (run ? "run" : "idle") : action);
-            foreach (var animation in motions)
-            {
-                if (animation[name] == null) continue;
-                animation[name].wrapMode = WrapMode.Loop;
-                animation.CrossFade(name, 0.12f);
-            }
-        }
-
         internal void PlayAnimation(string action)
         {
-            if (string.IsNullOrWhiteSpace(action)) return;
-            string name = AnimationName(action);
-            foreach (var animation in motions)
-            {
-                var clip = animation[name];
-                if (clip == null) continue;
-                clip.wrapMode = WrapMode.Once;
-                animation.CrossFade(name, 0.08f);
-                motionUntil = Time.time + clip.length;
-                animated = false;
-            }
+            if (playerAlive) motion?.Play(action);
         }
 
-        string AnimationName(string action)
+        internal void PlayHitAnimation()
         {
-            if (skin != null && skin.Animations.TryGetValue(action, out string mapped)) return mapped;
-            return hero.Animations.TryGetValue(action, out mapped) ? mapped : action;
+            if (playerAlive) motion?.Hit();
+        }
+
+        void UpdatePlayerVisibility()
+        {
+            bool visible = playerAlive || motion?.Busy == true;
+            if (player.gameObject.activeSelf != visible) player.gameObject.SetActive(visible);
         }
 
         MapSceneryEffects sceneryEffects;
-        bool wasRunning;
 
         static bool IsBackdrop(Transform item, Transform scenery)
         {

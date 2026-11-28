@@ -1,10 +1,17 @@
 [Info]
 id = prism
-name = 棱晶
+name = 星心水晶
 kind = crystal
-model = cube
 
 [Stats]
 maxHealth = 2400
 physicalAttack = 0
 moveSpeed = 0
+
+[Model]
+scale = 2.34
+sharedModel = models/crystal.glb
+teamGlow = pale
+
+[Animation]
+idle = idle

@@ -12,19 +12,21 @@ namespace StarPlan
         static readonly string[] EffectSections = { "State ", "Effect ", "Summon " };
 
         internal static ShopItem ReadPublic(CnsDocument document, string id, string name, string packageRoot,
-            Func<CnsDocument, CnsDocument.Field, string> modelPath, Action<CnsDocument, int, string> warn)
+            Func<CnsDocument, CnsDocument.Field, string> modelPath, Action<CnsDocument, int, string> warn,
+            Func<CnsDocument, CnsDocument.Field, string> imagePath = null)
         {
             var stats = document.Find("Stats");
             if (stats != null && !ReferenceEquals(stats, document.Sections[0]))
                 warn?.Invoke(document, stats.Line, "[Stats] 应写在装备文件最上面");
             return ReadItem(document, document.Find("Info"), stats, id, name, null, packageRoot,
                 document.Find("Active"), document.Find("Passive"), document.SelectSections(IsEffectSection),
-                modelPath, warn);
+                modelPath, warn, imagePath);
         }
 
         internal static IReadOnlyList<ShopItem> ReadOwned(CnsDocument hero, CnsDocument equipment, string ownerId,
             string packageRoot, Func<CnsDocument, CnsDocument.Field, string> modelPath,
-            Action<CnsDocument, int, string> warn, List<PackDiagnostic> diagnostics)
+            Action<CnsDocument, int, string> warn, List<PackDiagnostic> diagnostics,
+            Func<CnsDocument, CnsDocument.Field, string> imagePath = null)
         {
             var items = new List<ShopItem>();
             ReadFile(hero);
@@ -44,7 +46,7 @@ namespace StarPlan
                             candidate.Name.StartsWith(prefix + itemName + ".", StringComparison.OrdinalIgnoreCase)));
                         items.Add(ReadItem(document, section, section, itemName, itemName, ownerId, packageRoot,
                             document.Find("Active " + itemName), document.Find("Passive " + itemName),
-                            scoped, modelPath, warn));
+                            scoped, modelPath, warn, imagePath));
                     }
                     catch (PackReadException exception)
                     {
@@ -61,7 +63,7 @@ namespace StarPlan
         static ShopItem ReadItem(CnsDocument document, CnsDocument.Section info, CnsDocument.Section statSection,
             string defaultId, string defaultName, string owner, string packageRoot, CnsDocument.Section active,
             CnsDocument.Section passive, CnsDocument effects, Func<CnsDocument, CnsDocument.Field, string> modelPath,
-            Action<CnsDocument, int, string> warn)
+            Action<CnsDocument, int, string> warn, Func<CnsDocument, CnsDocument.Field, string> imagePath)
         {
             var idField = Get(info, "id");
             string id = WithDefault(idField, defaultId);
@@ -88,14 +90,29 @@ namespace StarPlan
                 }
 
             BattleBook battle = active != null || passive != null
-                ? BattleReader.ReadEquipment(document, effects, active, passive, modelPath, warn)
+                ? BattleReader.ReadEquipment(document, effects, active, passive, modelPath, warn, imagePath, packageRoot)
                 : null;
             BattleSkill itemActive = null;
             if (battle != null) battle.Skills.TryGetValue("Active", out itemActive);
             var passives = battle != null && battle.StartState != null ? battle.States[battle.StartState].Effects : Array.Empty<BattleEffect>();
+            var icon = Get(info, "icon");
+            if (string.IsNullOrWhiteSpace(icon.Value)) icon = Get(active, "icon");
             return new ShopItem(id, name, owner, document.File, packageRoot,
                 !string.IsNullOrWhiteSpace(recipe.Value) ? recipe.Line : idField.Line, price, stack,
-                new ReadOnlyDictionary<string, float>(stats), List(recipe.Value), battle, itemActive, passives);
+                new ReadOnlyDictionary<string, float>(stats), List(recipe.Value), battle, itemActive, passives,
+                ReadIcon(document, icon, imagePath, warn));
+        }
+
+        static string ReadIcon(CnsDocument document, CnsDocument.Field icon,
+            Func<CnsDocument, CnsDocument.Field, string> resolve, Action<CnsDocument, int, string> warn)
+        {
+            if (resolve == null || string.IsNullOrWhiteSpace(icon.Value)) return null;
+            try { return resolve(document, icon); }
+            catch (PackReadException error)
+            {
+                warn?.Invoke(document, icon.Line, error.Message + "，使用装备首字");
+                return null;
+            }
         }
 
         static bool IsEffectSection(CnsDocument.Section section) =>

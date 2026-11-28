@@ -1,0 +1,47 @@
+[Info]
+id = rock_golem
+name = 岩石魔像
+kind = monster
+
+[Stats]
+maxHealth = 280
+physicalAttack = 24
+moveSpeed = 280
+attackSpeed = 0.85
+
+[Range]
+sight = 465
+attack = 145
+leash = 630
+
+[AI]
+mode = passive
+target = attacker
+helpCamp = true
+returnHeal = true
+
+[Skill pulse]
+cooldown = 5
+trigger = distance <= 150
+damage = 28
+
+[Reward]
+gold = 35
+exp = 55
+
+[Growth]
+maxHealth = 9
+physicalAttack = 1
+
+[Model]
+scale = 1.07
+sharedModel = models/rock_golem.glb
+
+[Motion]
+bob = 0.012
+period = 2.65
+sway = 1.1
+runLean = 6
+attackLean = 12
+attackCrouch = 0.11
+attackLunge = 30

@@ -1,0 +1,279 @@
+[State dawn_edge]
+name = 迎锋
+desc = 使用晨晖护甲后蓄势，下一次命中非建筑单位的普攻造成额外物理伤害。
+icon = icons/passive.png
+time = 0
+
+[Attack basic]
+name = 晓刃
+desc = 用阔剑斩击近身目标，造成物理伤害。有迎锋蓄势时对非建筑单位附加伤害。
+aim = unit
+range = 172
+state = Strike
+
+[State Strike]
+time = 0.26
+anim = attack
+
+[Effect Strike.hit]
+trigger = time >= 0.16
+type = damage
+amount = (dawnEdge > 0 && target.isStructure == 0) * (22 + physicalAttack * 0.24)
+scale = physicalAttack
+kind = physical
+onHit = EdgeFlash, EdgeSpend
+vfx = slash
+vfxColor = #F4C374
+vfxAngle = 128
+vfxRadius = 188
+vfxTime = 0.27
+vfxAttach = weapon
+
+[Effect EdgeFlash]
+trigger = dawnEdge > 0 && target.isStructure == 0
+type = play
+vfx = impact
+vfxColor = #FFE0A0
+vfxRadius = 94
+vfxCount = 12
+vfxTime = 0.35
+
+[Effect EdgeSpend]
+trigger = dawnEdge > 0 && target.isStructure == 0
+type = setVar
+target = self
+var = dawnEdge
+set = 0
+
+[Skill Q]
+name = 破阵冲斩
+desc = 向瞄准方向冲锋至多 2.7 米，然后在停下的位置横斩附近的敌人。
+icon = icons/q.png
+aim = direction
+range = 425
+radius = 155
+cooldown = 8.6, 8.2, 7.8, 7.4, 7
+cost = 40
+state = Charge
+
+[State Charge]
+time = 0.41
+anim = skill1
+
+[Effect Charge.dash]
+trigger = time >= 0.06
+type = dash
+direction = aim
+distance = distance * (distance < 270) + 270 * (distance >= 270)
+speed = 1350
+vfx = dashTrail
+vfxColor = #EAB462
+vfxTime = 0.30
+vfxCount = 5
+
+[Effect Charge.cut]
+trigger = time >= 0.31
+type = area
+follow = self
+radius = 155
+time = 0.13
+onEnter = ChargeHit, ChargeLight
+
+[Effect ChargeHit]
+type = damage
+amount = 43, 61, 79, 97, 115
+scale = physicalAttack * 0.72
+kind = physical
+
+[Effect ChargeLight]
+trigger = target.isHero
+type = play
+target = self
+vfx = slash
+vfxColor = #F3CB83
+vfxAngle = 118
+vfxRadius = 155
+vfxTime = 0.29
+vfxAttach = weapon
+
+[Skill W]
+name = 晨晖护甲
+desc = 为自己展开持续 2.5 秒的护盾，并为下一次普攻蓄势。
+icon = icons/w.png
+aim = none
+target = self
+cooldown = 13, 12.5, 12, 11.5, 11
+cost = 42
+state = Guard
+
+[State Guard]
+time = 0.23
+anim = skill2
+
+[Effect Guard.shield]
+trigger = time >= 0.06
+type = shield
+target = self
+amount = 84, 108, 132, 156, 180
+scale = physicalAttack * 0.34
+time = 2.5
+vfx = shield
+vfxColor = #F4CC7F
+vfxTime = 2.5
+vfxOpacity = 0.27
+vfxEdgeBrightness = 1.8
+
+[Effect Guard.charge]
+trigger = time >= 0.06
+type = setVar
+target = self
+var = dawnEdge
+set = 1
+
+[Effect Guard.ring]
+trigger = time >= 0.06
+type = area
+follow = self
+radius = 75
+time = 0.2
+target = self
+onEnter = GuardLight
+
+[Effect GuardLight]
+type = play
+vfx = groundRing
+vfxColor = #FFDA89
+vfxRadius = 103
+vfxTime = 0.34
+vfxAttach = ground
+
+[Skill E]
+name = 彗尾回旋
+desc = 挥剑转身，斩伤周围 2.35 米内的敌人。外圈也能命中，适合贴身清线。
+icon = icons/e.png
+aim = none
+range = 235
+radius = 235
+cooldown = 9.5, 9, 8.5, 8, 7.5
+cost = 48
+state = Whirl
+
+[State Whirl]
+time = 0.34
+anim = skill3
+
+[Effect Whirl.ring]
+trigger = time >= 0.19
+type = area
+follow = self
+radius = 235
+time = 0.17
+onEnter = WhirlHit, WhirlLight
+
+[Effect Whirl.slash]
+trigger = time >= 0.19
+type = play
+target = self
+vfx = slash
+vfxColor = #F4C374
+vfxRadius = 235
+vfxAngle = 330
+vfxTime = 0.36
+vfxAttach = weapon
+
+[Effect WhirlHit]
+type = damage
+amount = 56, 74, 92, 110, 128
+scale = physicalAttack * 0.71
+kind = physical
+
+[Effect WhirlLight]
+trigger = target.isHero
+type = play
+vfx = impact
+vfxColor = #FFC956
+vfxRadius = 102
+vfxCount = 8
+vfxTime = 0.22
+
+[Skill R]
+name = 天坠破晓
+desc = 向选定地点跃击，实际停下时砸向地面，对附近的敌人造成物理伤害并使其短暂眩晕。
+icon = icons/r.png
+aim = point
+range = 620
+radius = 285
+cooldown = 75, 68, 61
+cost = 95
+state = Fall
+
+[State Fall]
+time = 0.67
+anim = skill4
+
+[Effect Fall.lunge]
+trigger = time >= 0.10
+type = dash
+direction = aim
+distance = distance * (distance < 620) + 620 * (distance >= 620)
+speed = 1830
+arc = 197
+vfx = dashTrail
+vfxColor = #FFD78B
+vfxCount = 6
+vfxTime = 0.42
+
+[Effect Fall.impact]
+trigger = time >= 0.48
+type = area
+follow = self
+radius = 285
+time = 0.15
+onEnter = FallHit, FallStun, FallLight
+vfx = groundRing
+vfxColor = #FFD384
+vfxRadius = 285
+vfxInnerRadius = 196
+vfxTime = 0.52
+
+[Effect Fall.cometLight]
+trigger = time >= 0.48
+type = play
+target = self
+vfx = pillar
+vfxColor = #FFE6B5
+vfxHeight = 570
+vfxWidth = 114
+vfxTime = 0.40
+vfxAttach = ground
+prop = props/prop_comet_sword.glb
+propScale = 2.4
+propTime = 1.10
+propAnim = drop
+
+[Effect FallHit]
+type = damage
+amount = 116, 161, 206
+scale = physicalAttack * 0.90
+kind = physical
+
+[Effect FallStun]
+type = addStatus
+status = stun
+time = 0.62, 0.71, 0.8
+vfx = stunStars
+vfxColor = #FFEDBC
+vfxScale = 1.12
+vfxCount = 3
+vfxTime = 0.62
+vfxAttach = chest
+
+[Effect FallLight]
+trigger = target.isHero
+type = play
+vfx = impact
+vfxColor = #FFC56D
+vfxRadius = 245
+vfxCount = 19
+vfxTime = 0.48
+vfxAttach = ground

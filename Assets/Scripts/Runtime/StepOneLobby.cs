@@ -9,8 +9,7 @@ namespace StarPlan
 {
     internal sealed class StepOneLobby
     {
-        static readonly Color32 ErrorText = new Color32(255, 124, 124, 255);
-        static readonly Color32 HintText = new Color32(171, 180, 185, 255);
+        static readonly Color Glass = Color.Lerp(StarTheme.Panel, StarTheme.SolidPanel, .36f);
 
         readonly LobbyView home;
         readonly RectTransform training;
@@ -32,7 +31,7 @@ namespace StarPlan
 
         internal StepOneLobby(Transform parent, Action readSource, Action chooseFolder,
             Action chooseZip, Action enter, Action goBack, Action reread, Action<DummySettings> configure,
-            Action shop, Action<PackDiagnostic> layoutWarning, Action mainMenu)
+            Action shop, Action<PackDiagnostic> layoutWarning, Action mainMenu, HeroPortraits portraits)
         {
             var canvas = new GameObject("Step One UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvas.transform.SetParent(parent, false);
@@ -45,25 +44,40 @@ namespace StarPlan
             if (!EventSystem.current)
                 new GameObject("Input events", typeof(EventSystem), typeof(StandaloneInputModule)).transform.SetParent(parent, false);
 
-            font = Resources.Load<Font>("Fonts/NotoSansSC-Regular");
+            font = StarTheme.BodyFont;
             if (!font) throw new InvalidOperationException("Noto Sans SC Regular was not bundled.");
             var root = canvas.GetComponent<RectTransform>();
             home = new LobbyView(parent, font, readSource, chooseFolder, chooseZip, enter, mainMenu);
+            home.BindPortraits(portraits);
             home.LayoutWarning += layoutWarning;
             training = Box(root, "Movement UI", 0, 0, 1, 1);
             battleMarks = Box(training, "Battle readouts", 0, 0, 1, 1);
-            var captionBox = Box(training, "Movement information", 0.023f, 0.913f, 0.295f, 0.974f,
-                new Color32(28, 38, 43, 222));
-            trainingCaption = Label(captionBox, "", 17, TextAnchor.MiddleLeft, 0.03f, 0, 0.97f, 1);
+            var captionBox = Box(training, "Movement information", .023f, .90f, .309f, .974f);
+            StarTheme.PanelImage(captionBox, Glass).raycastTarget = true;
+            var emblem = Box(captionBox, "Trial star", .050f, .52f, .050f, .52f);
+            emblem.sizeDelta = new Vector2(20, 20);
+            StarTheme.Star(emblem);
+            trainingCaption = Label(captionBox, "", 20, TextAnchor.MiddleLeft, .092f, .47f, .97f, .94f);
+            trainingCaption.font = StarTheme.TitleFont;
+            trainingCaption.color = StarTheme.Title;
             trainingCaption.resizeTextForBestFit = true;
             trainingCaption.resizeTextMinSize = 12;
-            trainingCaption.resizeTextMaxSize = 17;
-            MakeButton(training, "回大厅", 0.80f, 0.9f, 0.969f, 0.965f, goBack);
-            var panel = Box(training, "Trial controls", .023f, .025f, .969f, .188f, new Color32(28, 38, 43, 235));
+            trainingCaption.resizeTextMaxSize = 20;
+            var hint = Label(captionBox, "右键移动／追打 · QWER · 1–6 装备", 14, TextAnchor.MiddleLeft,
+                .092f, .07f, .97f, .46f);
+            hint.color = StarTheme.Muted;
+            hint.resizeTextForBestFit = true;
+            hint.resizeTextMinSize = 9;
+            hint.resizeTextMaxSize = 14;
+            MakeButton(training, "回大厅", .80f, .907f, .969f, .967f, goBack);
+            var panel = Box(training, "Trial controls", .023f, .025f, .969f, .188f);
+            StarTheme.PanelImage(panel, Glass).raycastTarget = true;
+            StarTheme.Corners(panel);
             var skillTray = Box(training, "Trial skills", .50f, .239f, .50f, .239f);
             trialSkills = new SkillBadges(skillTray, 49, true);
-            battleSummary = Label(panel, "", 19, TextAnchor.MiddleLeft, .016f, .65f, .978f, .96f);
-            battleMessage = Label(panel, "", 16, TextAnchor.MiddleLeft, .016f, .04f, .983f, .25f);
+            battleSummary = Label(panel, "", 19, TextAnchor.MiddleLeft, .029f, .65f, .976f, .96f);
+            battleSummary.color = StarTheme.Title;
+            battleMessage = Label(panel, "", 15, TextAnchor.MiddleLeft, .029f, .04f, .976f, .25f);
             dummyHealth = DummyInput(panel, "木桩血量", .016f, .171f);
             dummyArmor = DummyInput(panel, "护甲", .194f, .308f);
             dummyResistance = DummyInput(panel, "法抗", .326f, .439f);
@@ -76,7 +90,7 @@ namespace StarPlan
                     return;
                 }
                 configure(new DummySettings(health, armor, resist));
-            });
+            }, primary: true);
             openShop = MakeButton(panel, "商店（B）", .567f, .29f, .733f, .62f, shop);
             reload = MakeButton(panel, "重新读取（F5）", .765f, .29f, .983f, .62f, reread);
             training.gameObject.SetActive(false);
@@ -100,6 +114,7 @@ namespace StarPlan
         internal void SetStatus(string value) => home.SetStatus(value);
         internal void ApplyLayout(LayoutPack layout) => home.ApplyLayout(layout);
         internal void SetMode(string name, bool random) => home.SetMode(name, random);
+        internal void BindBackground(StarHeroPreview shared) => home.BindBackground(shared);
         internal void SyncScreen() => home.SyncScreen();
         internal bool CloseResults() => home.CloseResults();
         internal void HideHome() => home.Show(false);
@@ -112,7 +127,7 @@ namespace StarPlan
         internal void ShowLog(IEnumerable<PackDiagnostic> messages) => home.ShowLog(messages);
         internal void ShowTraining(string name, string map)
         {
-            trainingCaption.text = name + "  /  " + map + "\n右键移动／追打 · QWER · 1–6 装备";
+            trainingCaption.text = name + "  /  " + map;
             home.Show(false);
             training.gameObject.SetActive(true);
         }
@@ -134,7 +149,7 @@ namespace StarPlan
         internal void SetBattleMessage(string message, bool error = false)
         {
             battleMessage.text = message;
-            battleMessage.color = error ? ErrorText : HintText;
+            battleMessage.color = error ? StarTheme.Red : StarTheme.Muted;
         }
 
         internal void Back()
@@ -152,22 +167,34 @@ namespace StarPlan
         InputField DummyInput(RectTransform parent, string title, float start, float end)
         {
             float labelEnd = start + (end - start) * .41f;
-            Label(parent, title, 16, TextAnchor.MiddleLeft, start, .29f, labelEnd, .62f);
-            var area = Box(parent, title + " input", labelEnd, .29f, end, .62f, new Color32(237, 240, 239, 255));
+            Label(parent, title, 15, TextAnchor.MiddleCenter, start, .29f, labelEnd, .62f).color = StarTheme.Muted;
+            var area = Box(parent, title + " input", labelEnd, .29f, end, .62f);
+            var fill = StarTheme.PanelImage(area, StarTheme.Space, 8);
+            fill.raycastTarget = true;
             var input = area.gameObject.AddComponent<InputField>();
-            input.targetGraphic = area.GetComponent<Image>();
+            input.targetGraphic = fill;
             input.textComponent = Label(area, "", 17, TextAnchor.MiddleCenter, .06f, 0, .94f, 1);
-            input.textComponent.color = new Color32(21, 31, 37, 255);
+            input.customCaretColor = true;
+            input.caretColor = StarTheme.Gold;
             return input;
         }
 
-        Button MakeButton(RectTransform parent, string value, float x1, float y1, float x2, float y2, Action clicked)
+        Button MakeButton(RectTransform parent, string value, float x1, float y1, float x2, float y2, Action clicked,
+            bool primary = false)
         {
-            var area = Box(parent, value, x1, y1, x2, y2, new Color32(73, 111, 106, 255));
+            var area = Box(parent, value, x1, y1, x2, y2);
+            const int radius = 10;
+            var fill = StarTheme.PanelImage(area, primary ? Color.white : StarTheme.SolidPanel, radius);
+            if (primary) fill.sprite = StarTheme.GoldGradient(radius);
+            fill.raycastTarget = true;
             var button = area.gameObject.AddComponent<Button>();
-            button.targetGraphic = area.GetComponent<Image>();
+            button.targetGraphic = fill;
             button.onClick.AddListener(() => clicked());
-            Label(area, value, 21, TextAnchor.MiddleCenter, 0, 0, 1, 1);
+            var caption = Label(area, value, 17, TextAnchor.MiddleCenter, .035f, 0, .965f, 1);
+            caption.color = primary ? StarTheme.Space : StarTheme.Ink;
+            caption.resizeTextForBestFit = true;
+            caption.resizeTextMinSize = 11;
+            caption.resizeTextMaxSize = 17;
             return button;
         }
 
@@ -178,7 +205,7 @@ namespace StarPlan
             var label = rect.gameObject.AddComponent<Text>();
             label.font = font;
             label.fontSize = size;
-            label.color = new Color32(242, 245, 244, 255);
+            label.color = StarTheme.Ink;
             label.alignment = align;
             label.supportRichText = false;
             label.raycastTarget = false;
@@ -186,8 +213,7 @@ namespace StarPlan
             return label;
         }
 
-        static RectTransform Box(RectTransform parent, string name, float x1, float y1, float x2, float y2,
-            Color? background = null)
+        static RectTransform Box(RectTransform parent, string name, float x1, float y1, float x2, float y2)
         {
             var node = new GameObject(name, typeof(RectTransform));
             var rect = node.GetComponent<RectTransform>();
@@ -196,8 +222,6 @@ namespace StarPlan
             rect.anchorMax = new Vector2(x2, y2);
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
-            if (background.HasValue)
-                node.AddComponent<Image>().color = background.Value;
             return rect;
         }
     }

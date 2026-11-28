@@ -1,0 +1,50 @@
+[Role]
+role = jungle
+
+[Info]
+format = 1
+id = yeshou
+name = 夜狩
+model = yeshou.glb
+attack = basic
+state = WildTrace
+
+[Model]
+material = painted
+scale = 2.12
+yaw = 90
+
+[Animation]
+skill1 = pounce
+skill2 = howl
+skill3 = clawrend
+skill4 = huntstance
+attack = slash
+
+[Stats]
+maxHealth = 642
+maxMana = 276
+physicalAttack = 59
+moveSpeed = 352
+attackSpeed = 0.94
+attackRange = 175
+armor = 26
+magicResist = 21
+healthRegen = 3.9
+manaRegen = 3.6
+
+[Growth]
+maxHealth = 78
+maxMana = 17
+physicalAttack = 4.3
+attackSpeed = 0.018
+armor = 2.6
+magicResist = 1.7
+manaRegen = 0.10
+
+[Vfx]
+projectile = #BE8FF2
+area = #BE8FF2
+hunt_pounce = #B087E5
+hunt_rend = #D6A4F5
+hunt_moon = #BE8FF2

@@ -19,31 +19,37 @@ namespace StarPlan
         readonly Image fill;
         readonly RawImage portrait, model;
         readonly Text initial;
+        readonly RectTransform ornaments;
         Texture2D portraitTexture;
         GameObject stage, current;
         Camera camera;
         RenderTexture target;
         GltfImport modelAsset;
         HeroAppearance modelAppearance;
+        PackAnimationPlayer modelMotion;
+        string idle;
         HeroPack hero;
         SkinPack skin;
-        float angle;
-        bool dragging, disposed;
+        float angle, previewYaw;
+        bool dragging, disposed, embedded;
         int selectionVersion;
 
         internal RectTransform Root { get; }
+        internal bool HasCharacter => hero != null;
+        internal event Action CharacterChanged;
 
         internal StarHeroPreview(RectTransform parent, bool interactive = false)
         {
             Root = StarTheme.Node(parent, "Hero star preview", 0, 0, 1, 1);
             var circle = StarTheme.Square(Root);
             circle.name = "Hero astrolabe";
-            StarTheme.Astrolabe(circle);
-            var portraitFrame = StarTheme.Node(circle, "Round hero portrait", .17f, .17f, .83f, .83f);
-            StarTheme.RoundMask(portraitFrame);
-            fill = StarTheme.Node(portraitFrame, "Portrait tint", 0, 0, 1, 1).gameObject.AddComponent<Image>();
+            ornaments = StarTheme.Node(circle, "Preview ornaments", 0, 0, 1, 1);
+            StarTheme.Astrolabe(ornaments);
+            var frame = StarTheme.Node(circle, "Round hero portrait", .17f, .17f, .83f, .83f);
+            StarTheme.RoundMask(frame);
+            fill = StarTheme.Node(frame, "Portrait tint", 0, 0, 1, 1).gameObject.AddComponent<Image>();
             fill.raycastTarget = interactive;
-            initial = StarTheme.Node(portraitFrame, "Hero initial", .10f, .10f, .90f, .90f).gameObject.AddComponent<Text>();
+            initial = StarTheme.Node(frame, "Hero initial", .10f, .10f, .90f, .90f).gameObject.AddComponent<Text>();
             initial.font = StarTheme.TitleFont;
             initial.color = StarTheme.Title;
             initial.fontSize = 118;
@@ -52,9 +58,9 @@ namespace StarPlan
             initial.resizeTextMaxSize = 150;
             initial.alignment = TextAnchor.MiddleCenter;
             initial.raycastTarget = false;
-            portrait = StarTheme.Node(portraitFrame, "Portrait art", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
+            portrait = StarTheme.Node(frame, "Portrait art", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
             portrait.raycastTarget = interactive;
-            model = StarTheme.Node(portraitFrame, "Live hero model", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
+            model = StarTheme.Node(frame, "Live hero model", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
             model.raycastTarget = interactive;
             model.enabled = false;
             portrait.enabled = false;
@@ -62,6 +68,20 @@ namespace StarPlan
             var driver = Root.gameObject.AddComponent<StarHeroPreviewInput>();
             driver.Initialize(this, interactive);
             Root.gameObject.SetActive(false);
+        }
+
+        internal void PlaceBackground(RectTransform host, bool withinLobbyCircle)
+        {
+            if (disposed || !host) return;
+            if (Root.parent != host)
+            {
+                Root.SetParent(host, false);
+                Root.anchorMin = Vector2.zero;
+                Root.anchorMax = Vector2.one;
+                Root.offsetMin = Root.offsetMax = Vector2.zero;
+            }
+            embedded = withinLobbyCircle;
+            ornaments.gameObject.SetActive(!embedded);
         }
 
         internal void Set(HeroPack nextHero, SkinPack nextSkin = null)
@@ -72,6 +92,7 @@ namespace StarPlan
             int version = ++selectionVersion;
             ReleaseArt();
             angle = 0;
+            previewYaw = nextHero == null ? 0 : -nextHero.PortraitYawFor(nextSkin);
             dragging = false;
             Root.gameObject.SetActive(hero != null);
             if (hero != null)
@@ -84,6 +105,7 @@ namespace StarPlan
                 if (skin?.Cube != true && (skin?.ModelPath ?? hero.ModelPath) != null)
                     _ = LoadModel(hero, skin, version);
             }
+            CharacterChanged?.Invoke();
         }
 
         async Task LoadPortrait(HeroPack selected, SkinPack variation, int version)
@@ -132,9 +154,14 @@ namespace StarPlan
                 appearance = await HeroAppearance.ApplyAsync(content.transform, selected, variation);
                 if (!IsCurrent(version)) return;
                 candidate.transform.localPosition = Vector3.zero;
-                SetIdleMotion(content.transform, selected, variation, initialState);
+                float modelYaw = selected.ModelYawFor(variation);
+                content.transform.localRotation = Quaternion.Euler(0, modelYaw, 0);
+                var motion = new PackAnimationPlayer(content.transform, selected.Animations, variation?.Animations, modelYaw);
+                motion.Loop("idle", initialState?.Idle, true);
                 if (!FrameModel(content.transform)) return;
                 current = candidate;
+                modelMotion = motion;
+                idle = initialState?.Idle;
                 modelAsset = loaded;
                 modelAppearance = appearance;
                 loaded = null;
@@ -143,6 +170,7 @@ namespace StarPlan
                 fill.sprite = null;
                 fill.color = new Color32(24, 26, 65, 130);
                 model.enabled = true;
+                if (!Root.gameObject.activeInHierarchy) current.SetActive(false);
                 portrait.enabled = false;
                 initial.enabled = false;
                 if (portraitTexture)
@@ -166,24 +194,6 @@ namespace StarPlan
                 }
                 loaded?.Dispose();
                 appearance?.Dispose();
-            }
-        }
-
-        static void SetIdleMotion(Transform content, HeroPack actor, SkinPack appearance, BattleState initialState)
-        {
-            string action = string.IsNullOrEmpty(initialState?.Idle) ? "idle" : initialState.Idle;
-            string clip = null;
-            if (appearance != null) appearance.Animations.TryGetValue(action, out clip);
-            if (clip == null) actor.Animations.TryGetValue(action, out clip);
-            clip ??= action;
-            foreach (var animation in content.GetComponentsInChildren<Animation>())
-            {
-                var motion = animation[clip];
-                if (motion == null) continue;
-                animation.cullingType = AnimationCullingType.AlwaysAnimate;
-                motion.wrapMode = WrapMode.Loop;
-                animation.Play(clip);
-                animation.Sample();
             }
         }
 
@@ -249,10 +259,21 @@ namespace StarPlan
 
         internal void Tick()
         {
-            if (!current || !camera || !model.isActiveAndEnabled) return;
-            if (!dragging) angle = Mathf.Repeat(angle + Time.unscaledDeltaTime * 9, 360);
-            current.transform.localRotation = Quaternion.Euler(0, angle, 0);
+            if (!current || !current.activeSelf || !camera || !model.isActiveAndEnabled) return;
+            if (!embedded && !dragging) angle = Mathf.Repeat(angle + Time.unscaledDeltaTime * 9, 360);
+            current.transform.localRotation = Quaternion.Euler(0, previewYaw + (embedded ? 0 : angle), 0);
             camera.Render();
+        }
+
+        internal void SetVisible(bool visible)
+        {
+            if (!current || current.activeSelf == visible) return;
+            current.SetActive(visible);
+            if (visible && modelMotion != null)
+            {
+                modelMotion.Reset();
+                modelMotion.Loop("idle", idle, true);
+            }
         }
 
         internal void SetDragging(bool value) => dragging = value;
@@ -272,6 +293,8 @@ namespace StarPlan
                 Object.Destroy(current);
             }
             current = null;
+            modelMotion = null;
+            idle = null;
             modelAppearance?.Dispose();
             modelAppearance = null;
             modelAsset?.Dispose();
@@ -328,7 +351,12 @@ namespace StarPlan
         }
 
         void LateUpdate() => preview.Tick();
-        void OnDisable() => preview?.SetDragging(false);
+        void OnEnable() => preview?.SetVisible(true);
+        void OnDisable()
+        {
+            preview?.SetDragging(false);
+            preview?.SetVisible(false);
+        }
         public void OnBeginDrag(PointerEventData eventData)
         {
             if (interactive && eventData.button == PointerEventData.InputButton.Left) preview.SetDragging(true);

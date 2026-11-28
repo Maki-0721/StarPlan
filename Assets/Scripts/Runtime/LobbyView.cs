@@ -42,10 +42,14 @@ namespace StarPlan
 
         readonly Dictionary<string, Control> elements = new Dictionary<string, Control>();
         readonly Dictionary<string, Task<Texture2D>> textures = new Dictionary<string, Task<Texture2D>>(StringComparer.Ordinal);
+        HeroPortraits portraits;
         readonly Font font;
         readonly Canvas canvas;
 
         readonly RectTransform root, roles, characters, maps, portrait, skins, drawer, drawerOutside, logRows, footer;
+        readonly RectTransform backgroundHost;
+        StarHeroPreview background;
+        Image emptyCircleStar;
         readonly LobbyStars stars;
         readonly Image nebula, launchGlow;
         readonly Text modeCaption;
@@ -119,6 +123,7 @@ namespace StarPlan
             preview = NewControl("preview", LayoutAnchor.TopLeft, 31, 17.5f, 40, 53.8f, Panel);
             StarTheme.Corners(preview.Root);
             portrait = Node(preview.Root, "Selected portrait", 0, 0, 1, 1);
+            backgroundHost = Node(preview.Root, "Lobby center background", .075f, .005f, .925f, .824f);
 
             skinPicker = NewControl("skinPicker", LayoutAnchor.TopLeft, 31, 72.3f, 40, 10.9f, Panel);
             skinPicker.Label = Label(skinPicker.Root, "皮肤", 23, StarTheme.Title, TextAnchor.MiddleLeft, .03f, .035f, .13f, .94f);
@@ -195,6 +200,8 @@ namespace StarPlan
 
         internal event Action<PackDiagnostic> LayoutWarning;
 
+        internal void BindPortraits(HeroPortraits library) => portraits = library;
+
         internal void SetMode(string name, bool random)
         {
             modeCaption.text = name;
@@ -203,9 +210,17 @@ namespace StarPlan
 
         internal string PathText { get => path.text; set => path.text = value ?? ""; }
 
+        internal void BindBackground(StarHeroPreview shared)
+        {
+            background = shared;
+            background.CharacterChanged += SyncBackgroundCircle;
+            SyncBackgroundCircle();
+        }
+
         internal void Show(bool value)
         {
             if (!value) CloseResults();
+            else background?.PlaceBackground(backgroundHost, true);
             root.gameObject.SetActive(value);
         }
 
@@ -451,7 +466,7 @@ namespace StarPlan
                 var card = ListCard(characters, hero.Name, 87, selected, () => { if (!randomPick) selectHero?.Invoke(hero); });
                 if (randomPick) card.GetComponent<Button>().interactable = false;
                 var tile = Square(Node(card, "Planet portrait", .021f, .094f, .188f, .906f));
-                AddTile(tile, hero.Name, hero.Id, hero.PortraitPath, 29, round: true);
+                new HeroPortraitBadge(tile, 29, "Pack image").Set(portraits, hero, null);
                 Label(card, hero.Name, 26, selected ? StarTheme.Title : Body,
                     TextAnchor.MiddleLeft, .210f, .11f, .91f, .55f);
                 Label(card, RoleCaption(hero), 18, Muted, TextAnchor.MiddleLeft, .213f, .54f, .92f, .91f);
@@ -472,7 +487,7 @@ namespace StarPlan
                 var card = ListCard(maps, map.Name, selected ? 214 : 84, selected, () => selectMap?.Invoke(map));
                 var tile = selected ? Node(card, "Map thumbnail", .025f, .041f, .975f, .733f)
                     : Node(card, "Map thumbnail", .027f, .115f, .251f, .885f);
-                AddTile(tile, map.Name, map.Id, map.PreviewPath, selected ? 57 : 23, mapThumbnail: true);
+                AddMapThumbnail(tile, map.Name, map.Id, map.PreviewPath, selected ? 57 : 23);
                 if (selected)
                 {
                     var caption = Label(card, map.Name, 29, StarTheme.Title, TextAnchor.MiddleLeft, .036f, .742f, .950f, .986f);
@@ -488,14 +503,16 @@ namespace StarPlan
         {
             Clear(portrait);
             Clear(skins);
+            emptyCircleStar = null;
             bool hasSelection = selectedHero != null && !randomPick;
             skinPicker.Root.gameObject.SetActive(hasSelection && (skinPicker.Override?.Visible ?? true));
             var display = Square(Node(portrait, "Hero star chart", .075f, .005f, .925f, .824f));
             StarTheme.Astrolabe(display, roomyInner: true);
             if (!hasSelection)
             {
-                var emblem = StarTheme.Star(Square(Node(display, "Unselected star", .294f, .294f, .706f, .706f)));
-                StarTheme.Pulse(emblem, .62f);
+                emptyCircleStar = StarTheme.Star(Square(Node(display, "Unselected star", .294f, .294f, .706f, .706f)));
+                StarTheme.Pulse(emptyCircleStar, .62f);
+                SyncBackgroundCircle();
                 string message = heroes.Count == 0 ? "还没有人物包，点左下角读取" :
                     randomPick ? "启程后随机分配人物" : "在左侧选择人物";
                 Label(portrait, preview.Override?.Text ?? message, FontSize(preview, 26),
@@ -503,8 +520,9 @@ namespace StarPlan
                 return;
             }
 
+            SyncBackgroundCircle();
             var tile = Node(display, "Large portrait", .235f, .235f, .765f, .765f);
-            AddTile(tile, selectedHero.Name, selectedHero.Id, selectedSkin?.PortraitPath ?? selectedHero.PortraitPath, 112, round: true);
+            new HeroPortraitBadge(tile, 112, "Pack image").Set(portraits, selectedHero, selectedSkin);
             var title = Label(portrait, preview.Override?.Text ?? selectedHero.Name, FontSize(preview, 39),
                 preview.Override?.TextColor ?? StarTheme.Title, TextAnchor.MiddleCenter, .03f, .811f, .97f, .901f);
             title.font = StarTheme.TitleFont;
@@ -523,6 +541,13 @@ namespace StarPlan
             foreach (var skin in selectedHero.Skins) SkinCard(skin);
         }
 
+        void SyncBackgroundCircle()
+        {
+            bool show = background?.HasCharacter == true && (selectedHero == null || randomPick);
+            backgroundHost.gameObject.SetActive(show);
+            if (emptyCircleStar) emptyCircleStar.gameObject.SetActive(!show);
+        }
+
         void SkinCard(SkinPack skin)
         {
             string name = skin?.Name ?? "默认皮肤";
@@ -535,8 +560,7 @@ namespace StarPlan
             var bead = Square(Node(card, "Skin star", .10f, .025f, .90f, .725f));
             if (selected) StarTheme.Image(bead, "skill_ring");
             var tile = Node(bead, "Skin thumbnail", .109f, .109f, .891f, .891f);
-            AddTile(tile, skin?.Name ?? selectedHero.Name, skin?.Id ?? selectedHero.Id,
-                skin?.PortraitPath ?? selectedHero.PortraitPath, 23, round: true);
+            new HeroPortraitBadge(tile, 23, "Pack image").Set(portraits, selectedHero, skin);
             var label = Label(card, name, 14, selected ? Gold : Muted,
                 TextAnchor.MiddleCenter, .015f, .735f, .985f, .981f);
             label.verticalOverflow = VerticalWrapMode.Overflow;
@@ -557,26 +581,14 @@ namespace StarPlan
             return card;
         }
 
-        void AddTile(RectTransform tile, string name, string id, string file, int initialSize, bool round = false, bool mapThumbnail = false)
+        void AddMapThumbnail(RectTransform tile, string name, string id, string file, int initialSize)
         {
-            RectTransform inside = tile;
-            if (round)
-            {
-                StarTheme.RoundMask(tile);
-                inside = Node(tile, "Planet surface", 0, 0, 1, 1);
-            }
-            if (mapThumbnail) StarTheme.MapNebula(inside, id);
-            else
-            {
-                var fill = inside.gameObject.AddComponent<Image>();
-                fill.sprite = StarTheme.Planet(id);
-                fill.raycastTarget = false;
-            }
+            StarTheme.MapNebula(tile, id);
             string first = string.IsNullOrEmpty(name) ? "?" : System.Globalization.StringInfo.GetNextTextElement(name);
-            var initial = Label(inside, first, initialSize, StarTheme.Title, TextAnchor.MiddleCenter);
+            var initial = Label(tile, first, initialSize, StarTheme.Title, TextAnchor.MiddleCenter);
             initial.font = StarTheme.TitleFont;
             initial.verticalOverflow = VerticalWrapMode.Overflow;
-            if (file != null) _ = ShowTileArt(inside, file, initial);
+            if (file != null) _ = ShowTileArt(tile, file, initial);
         }
 
         async Task ShowTileArt(RectTransform tile, string file, Text initial)
@@ -636,6 +648,7 @@ namespace StarPlan
         internal void Dispose()
         {
             disposed = true;
+            if (background != null) background.CharacterChanged -= SyncBackgroundCircle;
             foreach (var task in textures.Values)
                 if (task.Status == TaskStatus.RanToCompletion && task.Result) Object.Destroy(task.Result);
 

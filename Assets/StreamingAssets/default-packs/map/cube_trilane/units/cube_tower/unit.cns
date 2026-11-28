@@ -1,8 +1,7 @@
 [Info]
 id = cube_tower
-name = 方块守塔
+name = 星辉塔
 kind = tower
-model = cube
 
 [Stats]
 maxHealth = 780
@@ -20,3 +19,8 @@ mode = aggressive
 [Reward]
 gold = 55
 exp = 50
+
+[Model]
+scale = 2.95
+sharedModel = models/tower.glb
+teamGlow = pale

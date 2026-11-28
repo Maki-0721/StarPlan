@@ -37,31 +37,31 @@ namespace StarPlan
             switch (effect.Type)
             {
                 case BattleEffectType.Damage:
-                    if (!HitIsValid(work)) break;
+                    if (!HitIsValid(work)) return;
                     ConfirmHit(work);
                     float raw = Checked(work, (work.Value("amount") + work.Value("scale")) * work.Value("multiplier", 1));
                     AddPacket(source, target, work.Run, raw, effect.Text("kind", "physical"), false, effect);
                     break;
                 case BattleEffectType.Heal:
-                    if (Damageable(target))
-                        AddPacket(source, target, work.Run, Checked(work, work.Value("amount") + work.Value("scale")), "heal", false, effect);
+                    if (!Damageable(target)) return;
+                    AddPacket(source, target, work.Run, Checked(work, work.Value("amount") + work.Value("scale")), "heal", false, effect);
                     break;
                 case BattleEffectType.Shield:
-                    if (!Damageable(target)) break;
+                    if (!Damageable(target)) return;
                     float shield = Checked(work, work.Value("amount") + work.Value("scale"));
                     if (shield > 0) target.Shields.Add(new BattleShield { Amount = shield, Ends = Expiry(work.Value("time")) });
                     break;
                 case BattleEffectType.InstantKill:
-                    if (!HitIsValid(work)) break;
+                    if (!HitIsValid(work)) return;
                     ConfirmHit(work);
                     AddPacket(source, target, work.Run, 0, null, true, effect);
                     break;
                 case BattleEffectType.Projectile:
                     Launch(work);
-                    break;
+                    return;
                 case BattleEffectType.Area:
                     PlaceArea(work);
-                    break;
+                    return;
                 case BattleEffectType.Summon:
                     SpawnSummons(work);
                     break;
@@ -69,7 +69,7 @@ namespace StarPlan
                     StartDash(work);
                     break;
                 case BattleEffectType.AddStatus:
-                    AddStatus(work);
+                    if (!AddStatus(work)) return;
                     break;
                 case BattleEffectType.Cleanse:
                     target.Statuses.RemoveAll(status => IsNegative(status.Name));
@@ -98,9 +98,28 @@ namespace StarPlan
                     SetCooldown(target, slot, work.Value("set", target.Cooldown(slot)) + work.Value("add"));
                     break;
                 case BattleEffectType.Play:
-                    Play(source, target ?? work.EventTarget, work.Point, effect.Text("anim"), effect.Text("vfx"), effect.Text("sound"));
-                    break;
+                    EmitEffectCue(work, true);
+                    return;
             }
+            if (work.Visual != null) EmitEffectCue(work, false);
+        }
+
+        void EmitEffectCue(Work work, bool play)
+        {
+            var target = work.Target ?? work.EventTarget;
+            var point = work.Point;
+            if (work.Effect.Type == BattleEffectType.Dash) point = Frame(work.Source).Position;
+            else if (!play || work.Effect.Target.HasValue) point = Frame(target)?.Position ?? work.Point;
+            Play(work.Source, target, point, play ? work.Effect.Text("anim") : null,
+                work.Visual?.Kind, play ? work.Effect.Text("sound") : null,
+                Mathf.Max(0, work.Value("radius", 58f)), work.Visual, work.Run.Direction);
+        }
+
+        void EmitObjectProp(Work work, Vector2 point, Vector2 direction)
+        {
+            if (work.Visual?.PropPath != null)
+                Play(work.Source, work.Target ?? work.EventTarget, point, null, null, null,
+                    visual: work.Visual, direction: direction, propOnly: true);
         }
 
         void AddPacket(BattleActor source, BattleActor target, BattleRun run, float amount, string kind,
@@ -171,7 +190,7 @@ namespace StarPlan
                 target.Health = instant != null ? 0 : finalHealth;
                 if (target.Alive) continue;
                 target.DeadAt = Tick;
-                target.DashDistance = 0;
+                target.CancelDash();
                 target.MoveIntent = Vector2.zero;
                 var killer = lethal?.Source;
                 deathEvents.Add(new BattleDeathEvent(target, killer));
@@ -290,23 +309,34 @@ namespace StarPlan
             return Number(result);
         }
 
-        void AddStatus(Work work)
+        bool AddStatus(Work work)
         {
             string name = work.Effect.Text("status");
-            if (string.IsNullOrEmpty(name) || !Damageable(work.Target) || Frame(work.Target).Immune.Contains(name)) return;
+            if (string.IsNullOrEmpty(name) || !Damageable(work.Target) || Frame(work.Target).Immune.Contains(name)) return false;
             var status = work.Target.Statuses.Find(item => item.Source == work.Source && BattleActor.Names.Equals(item.Name, name));
             if (status == null)
             {
                 status = new BattleStatus { Name = name, Source = work.Source };
                 work.Target.Statuses.Add(status);
             }
-            status.Amount = work.Value("amount");
+            bool airborne = BattleActor.Names.Equals(name, "airborne");
+            status.Amount = work.Value("amount", airborne ? 120 : 0);
+            status.Started = Tick;
             status.Ends = Expiry(work.Value("time"));
+            if (airborne)
+            {
+                status.Amount = Mathf.Max(0, status.Amount);
+                work.Target.CancelDash();
+                // Already-launched objects and this tick's prepared effects survive the interruption.
+                work.Target.Action = null;
+            }
+            return true;
         }
 
         static bool IsNegative(string status) =>
             BattleActor.Names.Equals(status, "stun") || BattleActor.Names.Equals(status, "root") ||
-            BattleActor.Names.Equals(status, "silence") || BattleActor.Names.Equals(status, "slow");
+            BattleActor.Names.Equals(status, "silence") || BattleActor.Names.Equals(status, "slow") ||
+            BattleActor.Names.Equals(status, "taunt") || BattleActor.Names.Equals(status, "airborne");
 
         void ModifyStat(Work work)
         {
@@ -374,6 +404,7 @@ namespace StarPlan
         void StartDash(Work work)
         {
             var actor = work.Source;
+            if (actor.HasStatus("airborne")) return;
             var frame = Frame(actor);
             float distance = Mathf.Max(0, work.Value("distance"));
             Vector2 direction = work.Run.Direction;
@@ -384,8 +415,10 @@ namespace StarPlan
             }
             float speed = Mathf.Max(0, work.Value("speed", distance / TickSeconds));
             actor.DashDirection = direction;
-            actor.DashDistance = speed > 0 ? distance : 0;
+            actor.DashLength = actor.DashDistance = speed > 0 ? distance : 0;
             actor.DashSpeed = speed;
+            actor.DashArc = Mathf.Max(0, work.Value("arc"));
+            actor.DashHeight = 0;
         }
 
         void Launch(Work work)
@@ -412,8 +445,9 @@ namespace StarPlan
                 Run = work.Run, Target = effect.Target ?? work.Run.Skill?.Target ?? BattleTarget.Enemy,
                 UnitTypes = effect.UnitTypes ?? work.Run.Skill?.UnitTypes ?? BattleUnitType.Combatants,
                 Speed = speed, Remaining = range, Pierce = effect.Flag("pierce"),
-                Homing = homing, OnHit = effect.References("onHit")
+                Homing = homing, OnHit = effect.References("onHit"), Visual = work.Visual
             });
+            EmitObjectProp(work, origin, direction);
         }
 
         void AdvanceProjectiles()
@@ -493,8 +527,10 @@ namespace StarPlan
                 UnitTypes = effect.UnitTypes ?? work.Run.Skill?.UnitTypes ?? BattleUnitType.Combatants,
                 Ends = AddTicks(AddTicks(Tick, 1), InTicks(work.Value("time"))), NextPulse = AddTicks(Tick, 1),
                 Interval = InTicks(work.Value("interval", TickSeconds)),
-                OnEnter = effect.References("onEnter"), OnExit = effect.References("onExit"), Inside = effect.References("inside")
+                OnEnter = effect.References("onEnter"), OnExit = effect.References("onExit"), Inside = effect.References("inside"),
+                Visual = work.Visual
             });
+            EmitObjectProp(work, point, work.Run.Direction);
         }
 
         void AdvanceAreas()
@@ -533,6 +569,7 @@ namespace StarPlan
 
         static bool Contains(BattleArea area, Vector2 point)
         {
+            if (area.Global) return true;
             Vector2 offset = point - area.Position;
             if (!BattleActor.Names.Equals(area.Shape, "rect")) return offset.sqrMagnitude <= area.Radius * area.Radius;
             var across = new Vector2(-area.Direction.y, area.Direction.x);

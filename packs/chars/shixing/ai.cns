@@ -1,0 +1,35 @@
+[Difficulty]
+levels = easy, normal, hard
+easy.reaction = 0.52
+easy.mistake = 26
+normal.reaction = 0.29
+normal.mistake = 12
+hard.reaction = 0.11
+hard.mistake = 3
+
+[Behavior]
+keepDistance = 480
+retreatHealth = 32
+dodge = 77
+vision = normal
+
+[Strategy]
+helpLane = 37
+helpRange = 2300
+farm = 96
+push = 68
+objective = 39
+
+[SkillOrder]
+order = Q, E, W, Q, Q, R, Q, E, Q, E, R, E, E, W, W, R, W, W
+
+[Build]
+items = cube_attack, cube_combined, cube_passive
+
+[Combo Peel]
+trigger = distance <= 255 && self.healthPercent < 75 && cooldownW <= 0
+use = W, E, Q
+
+[Combo RainNet]
+trigger = distance > 255 && distance <= 670 && cooldownE <= 0 && cooldownR <= 0
+use = E, R, Q

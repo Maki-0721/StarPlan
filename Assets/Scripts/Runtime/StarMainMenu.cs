@@ -16,6 +16,7 @@ namespace StarPlan
         readonly ScrollRect modeScroll, diagnosticsScroll;
         readonly Text backgroundCaption, readSummary;
         readonly StarHeroPreview background;
+        readonly RectTransform backgroundHost;
         readonly Action<ModePack> enterMode;
         readonly Dictionary<string, Task<Texture2D>> covers = new Dictionary<string, Task<Texture2D>>(StringComparer.Ordinal);
         readonly Button[] packageActions;
@@ -23,6 +24,7 @@ namespace StarPlan
 
         internal bool Visible => root.gameObject.activeSelf;
         internal bool PackagePanelOpen => packages.gameObject.activeSelf;
+        internal StarHeroPreview Background => background;
 
         internal StarMainMenu(Transform parent, Action<ModePack> enter, Action heroes, Action maps,
             Action backgroundPicker, Action resetBackground, Action<string> read, Action pickFolder, Action pickZip,
@@ -41,7 +43,8 @@ namespace StarPlan
             root = surface.GetComponent<RectTransform>();
             StarTheme.PaintBackground(root);
 
-            background = new StarHeroPreview(StarTheme.Node(root, "Menu background stage", .533f, .135f, .970f, .864f));
+            backgroundHost = StarTheme.Node(root, "Menu background stage", .533f, .135f, .970f, .864f);
+            background = new StarHeroPreview(backgroundHost);
             var title = StarTheme.Node(root, "Main title", .058f, .065f, .455f, .195f);
             Text(title, "星计划", 96, StarTheme.Title, TextAnchor.MiddleLeft, true);
             Text(StarTheme.Node(root, "Wordmark", .064f, .196f, .429f, .236f),
@@ -116,6 +119,7 @@ namespace StarPlan
 
         internal void Show(bool show)
         {
+            if (show) background.PlaceBackground(backgroundHost, false);
             root.gameObject.SetActive(show);
             if (!show) { HideModal(packages); HideModal(settings); }
         }

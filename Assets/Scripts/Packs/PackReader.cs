@@ -21,7 +21,8 @@ namespace StarPlan
         static readonly HashSet<string> SkinVisualSections = new HashSet<string>(PackFiles.NameComparer)
         { "Animation", "Texture", "Sound", "Vfx", "Model" };
 
-        static readonly string[] AnimationNames = { "idle", "run", "attack", "skill1", "skill2", "skill3", "skill4", "death" };
+        static readonly string[] AnimationNames =
+        { "idle", "run", "attack", "shoot", "slash", "cast", "skill1", "skill2", "skill3", "skill4", "hit", "death" };
         const float UnitsPerMeter = 100f;
         readonly string readRoot, assetRoot, sourceRoot;
         readonly List<PackDiagnostic> diagnostics;
@@ -53,7 +54,7 @@ namespace StarPlan
                 case PackKind.Hero:
                     var hero = ReadHero(document, id, name, format);
                     var ai = ReadHeroAi();
-                    var owned = ShopReader.ReadOwned(document, ReadOwnedEquipmentFile(), hero.Id, assetRoot, ReadEffectModel, Note, diagnostics);
+                    var owned = ShopReader.ReadOwned(document, ReadOwnedEquipmentFile(), hero.Id, assetRoot, ReadEffectModel, Note, diagnostics, ReadIconAsset);
                     hero.ReadAiProfile(ai);
                     hero.ReadShopData(ai.BuildItemIds, owned);
                     return hero;
@@ -62,7 +63,7 @@ namespace StarPlan
                     return ModePack.Read(document, id, name, format, assetRoot,
                         Asset(document, document.Get("Info", "cover"), null));
                 case PackKind.Equipment:
-                    var item = ShopReader.ReadPublic(document, id, name, assetRoot, ReadEffectModel, Note);
+                    var item = ShopReader.ReadPublic(document, id, name, assetRoot, ReadEffectModel, Note, ReadIconAsset);
                     return new EquipmentPack(id, name, format, document.File, assetRoot, PublicPath(mainFile), item);
                 default:
                     var layout = LayoutReader.Read(document, field => Asset(document, field, null), Note);
@@ -84,7 +85,7 @@ namespace StarPlan
             if (roles.Length < Math.Min(2, requested.Length)) Note(document, role.Line, "已忽略无法识别的定位");
 
             var skills = ReadCns("skills.cns", false);
-            var battle = BattleReader.Read(document, skills, ReadEffectModel, Note, ReadIconAsset);
+            var battle = BattleReader.Read(document, skills, ReadEffectModel, Note, ReadIconAsset, assetRoot);
             float moveSpeed = battle.Stats.TryGetValue("moveSpeed", out float authoredSpeed) ? authoredSpeed : 340;
             var model = document.Get("Info", "model");
             string modelPath = PackFiles.NameComparer.Equals(model.Value, "cube") ? null :
@@ -95,7 +96,9 @@ namespace StarPlan
             return new HeroPack(id, name, format, document.File, assetRoot, Array.AsReadOnly(roles), moveSpeed, modelPath,
                 portrait, animations, VisualMap(document, "Texture", true), VisualMap(document, "Sound", true),
                 VisualMap(document, "Vfx", false), ReadSkins(format), battle,
-                ReadHiddenModelNodes(document) ?? Array.Empty<string>(), ReadHeroMaterial(document), ReadModelScale(document) ?? 1);
+                ReadHiddenModelNodes(document) ?? Array.Empty<string>(), ReadHeroMaterial(document), ReadModelScale(document) ?? 1,
+                document.Get("Model", "weaponNode").Value, ReadModelYaw(document) ?? 0,
+                ReadModelYaw(document, "portraitYaw") ?? 0);
         }
 
         IReadOnlyList<SkinPack> ReadSkins(int format)
@@ -157,7 +160,18 @@ namespace StarPlan
             return new SkinPack(id, WithDefault(document, "Info", "name", id), format, document.File, assetRoot, cube,
                 modelPath, portrait, ReadAnimations(document, false), VisualMap(document, "Texture", true),
                 VisualMap(document, "Sound", true), VisualMap(document, "Vfx", false), ReadHiddenModelNodes(document),
-                ReadHeroMaterial(document), ReadModelScale(document));
+                ReadHeroMaterial(document), ReadModelScale(document), document.Get("Model", "weaponNode").Value,
+                ReadModelYaw(document), ReadModelYaw(document, "portraitYaw"));
+        }
+
+        float? ReadModelYaw(CnsDocument document, string key = "yaw")
+        {
+            var field = document.Get("Model", key);
+            if (string.IsNullOrWhiteSpace(field.Value)) return null;
+            if (float.TryParse(field.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) &&
+                !float.IsNaN(value) && !float.IsInfinity(value)) return value;
+            Note(document, field.Line, $"[Model] {key} 须为有限的角度，已使用默认方向");
+            return null;
         }
 
         HeroMaterialMode? ReadHeroMaterial(CnsDocument document)
@@ -171,14 +185,14 @@ namespace StarPlan
             return null;
         }
 
-        float? ReadModelScale(CnsDocument document)
+        float? ReadModelScale(CnsDocument document, string key = "scale")
         {
-            var field = document.Get("Model", "scale");
+            var field = document.Get("Model", key);
             if (string.IsNullOrWhiteSpace(field.Value)) return null;
             if (float.TryParse(field.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) &&
                 value > 0 && !float.IsInfinity(value))
                 return value;
-            Note(document, field.Line, "[Model] scale 须为有限的正数，已使用默认比例");
+            Note(document, field.Line, $"[Model] {key} 须为有限的正数，已使用默认比例");
             return null;
         }
 
@@ -245,7 +259,16 @@ namespace StarPlan
             return new MapPack(id, name, format, document.File, assetRoot, teamA, teamB, crystalA, crystalB, cameraMin,
                 cameraMax, crystalHealth, shopRadius, scene, collision, boxes, preview, ReadLightPreset(document), match, tags,
                 panorama, string.IsNullOrWhiteSpace(flow) ? null : flow, flowSpeed,
-                NumberOrDefault(document, "Camera", "yaw", 45f));
+                NumberOrDefault(document, "Camera", "yaw", DefaultCameraYaw(crystalA, crystalB)),
+                ReadModelScale(document, "unitScale") ?? 1f);
+        }
+
+        static float DefaultCameraYaw(Vector3 ownCrystal, Vector3 oppositeCrystal)
+        {
+            Vector3 towardOpponent = oppositeCrystal - ownCrystal;
+            if (towardOpponent.z == 0) return towardOpponent.x < 0 ? 180f : 0f;
+            if (towardOpponent.z < 0) return towardOpponent.x < 0 ? 180f : 90f;
+            return towardOpponent.x > 0 ? 0f : 270f;
         }
 
         IEnumerable<MatchUnit> ReadMapUnits()
@@ -263,9 +286,11 @@ namespace StarPlan
                     var reader = new PackReader(path, Path.Combine(assetRoot, relative), source, diagnostics);
                     var document = reader.ReadCns("unit.cns", true);
                     var model = document.Get("Info", "model");
-                    string visual = PackFiles.NameComparer.Equals(model.Value, "cube") ? null :
-                        reader.Asset(document, model, "model.glb", true);
-                    var battle = BattleReader.Read(document, null, reader.ReadEffectModel, Note, reader.ReadIconAsset);
+                    var sharedModel = document.Get("Model", "sharedModel");
+                    string visual = !string.IsNullOrWhiteSpace(sharedModel.Value)
+                        ? Asset(document, sharedModel, null, true)
+                        : PackFiles.NameComparer.Equals(model.Value, "cube") ? null : reader.Asset(document, model, "model.glb", true);
+                    var battle = BattleReader.Read(document, null, reader.ReadEffectModel, Note, reader.ReadIconAsset, reader.assetRoot);
                     unit = MatchMapReader.ReadUnit(document, Path.GetFileName(path), battle, visual,
                         ReadAnimations(document, false), reader.ReadModelScale(document));
                 }

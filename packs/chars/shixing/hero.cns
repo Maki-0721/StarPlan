@@ -1,0 +1,55 @@
+[Role]
+role = marksman
+
+[Info]
+format = 1
+id = shixing
+name = 拾星
+model = shixing.glb
+attack = basic
+state = star_trace
+
+[Stats]
+maxHealth = 575
+maxMana = 310
+physicalAttack = 57
+attackSpeed = 0.78
+attackRange = 575
+moveSpeed = 337
+armor = 21
+magicResist = 27
+healthRegen = 3.5
+manaRegen = 5.8
+
+[Growth]
+maxHealth = 79
+maxMana = 34
+physicalAttack = 3.1
+attackSpeed = 0.027
+armor = 2.8
+magicResist = 1.9
+healthRegen = 0.22
+manaRegen = 0.43
+
+[Model]
+material = painted
+scale = 1.88
+yaw = 90
+portraitYaw = 180
+weaponNode = L_Hand
+
+[Animation]
+skill1 = bowrelease
+skill2 = backroll
+skill3 = netthrow
+skill4 = skyvolley
+attack = shoot
+
+[Vfx]
+projectile = #81BAFE
+area = #77BDFF
+star_trace = #9CCBFF
+star_arrow = #6FB5FF
+moon_step = #B5D9FF
+star_net = #7BBFFF
+star_rain = #C2E2FF

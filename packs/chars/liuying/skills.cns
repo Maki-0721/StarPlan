@@ -1,0 +1,221 @@
+[State CutMarks]
+name = 暗面刻印
+desc = 对同一名非建筑目标的第三次普攻命中引爆刻印，附加物理伤害并清空其刻印。
+icon = icons/passive.png
+
+[Attack basic]
+name = 双刃切
+desc = 挥动匕首造成近距离物理伤害，并为非建筑目标累积暗面刻印。
+aim = unit
+range = 168
+state = Basic.strike
+
+[State Basic.strike]
+time = 0.31
+anim = attack
+
+[Effect Basic.strike.hit]
+trigger = time >= 0.15
+type = damage
+kind = physical
+scale = physicalAttack
+onHit = Marks.stack, Marks.burst, Marks.clear
+vfx = slash
+vfxColor = #79D4CB
+vfxAngle = 96
+vfxRadius = 138
+vfxTime = 0.24
+vfxAttach = hand_r
+
+[Effect Marks.stack]
+trigger = onHit && !target.isStructure && target.shadowMarks < 2
+type = setVar
+on = target
+var = shadowMarks
+add = 1
+
+[Effect Marks.burst]
+trigger = onHit && !target.isStructure && target.shadowMarks >= 2
+type = damage
+kind = physical
+amount = 20 + 2 * level
+scale = physicalAttack * 0.37
+
+[Effect Marks.clear]
+trigger = onHit && !target.isStructure && target.shadowMarks >= 2
+type = setVar
+on = target
+var = shadowMarks
+set = 0
+
+[Skill Q]
+name = 掠影突袭
+desc = 朝目标突进，抵达近处时用短刃造成物理伤害。
+icon = icons/q.png
+aim = unit
+range = 620
+cost = 42
+cooldown = 10, 9.5, 9, 8.5, 8
+state = Q.cast
+
+[State Q.cast]
+time = 0.51
+anim = skill1
+
+[Effect Q.cast.dash]
+trigger = time >= 0.07
+type = dash
+distance = distance - 70
+speed = 2520
+direction = target
+vfx = dashTrail
+vfxColor = #439D9E
+vfxScale = 0.94
+vfxCount = 6
+vfxTime = 0.34
+
+[Effect Q.cast.hit]
+trigger = time >= 0.31 && distance <= 210
+type = damage
+kind = physical
+amount = 47, 68, 89, 110, 131
+scale = physicalAttack * 0.65
+
+[Effect Q.cast.flash]
+trigger = time >= 0.31 && distance <= 210
+type = play
+vfx = impact
+vfxColor = #7ADDD4
+vfxRadius = 83
+vfxCount = 8
+vfxTime = 0.28
+
+[Skill W]
+name = 无灯潜行
+desc = 隐身 2.2 秒，同时短暂提升移速。对敌人造成命中会提前结束隐身。
+icon = icons/w.png
+aim = none
+target = self
+cost = 54
+cooldown = 18, 17, 16, 15, 14
+state = W.cast
+
+[State W.cast]
+time = 0.27
+anim = skill2
+
+[Effect W.cast.hide]
+trigger = time >= 0.09
+type = addStatus
+target = self
+status = invisible
+time = 2.2
+
+[Effect W.cast.watch]
+trigger = time >= 0.09
+type = setState
+state = W.veil
+
+[Effect W.cast.speed]
+trigger = time >= 0.09
+type = stat
+stat = moveSpeed
+mul = 1.14
+time = 2.2
+
+[Effect W.cast.flash]
+trigger = time >= 0.09
+type = play
+target = self
+vfx = aura
+vfxColor = #397B80
+vfxRadius = 111
+vfxTime = 0.31
+vfxOpacity = 0.52
+
+[State W.veil]
+time = 2.2
+
+[Effect W.veil.break]
+trigger = onHit && target.team != self.team
+type = addStatus
+target = self
+status = invisible
+time = 0
+
+[Skill E]
+name = 破绽背刺
+desc = 刺击近处敌人，造成物理伤害。从目标背后出手时，这一击多造成 70% 伤害。
+icon = icons/e.png
+aim = unit
+range = 194
+cost = 35
+cooldown = 8, 7.5, 7, 6.5, 6
+state = E.cast
+
+[State E.cast]
+time = 0.36
+anim = skill3
+
+[Effect E.cast.hit]
+trigger = time >= 0.16
+type = damage
+kind = physical
+amount = 42, 62, 82, 102, 122
+scale = physicalAttack * 0.72
+multiplier = 1 + behind * 0.70
+
+[Effect E.cast.flash]
+trigger = time >= 0.16
+type = play
+target = self
+vfx = slash
+vfxColor = #75CEC7
+vfxAngle = 101
+vfxRadius = 146
+vfxTime = 0.27
+vfxAttach = hand_l
+
+[Skill R]
+name = 绝影处决
+desc = 处决生命值不高于 22% 的敌方英雄。结算前目标回血超过阈值或免疫即死时，处决失败。
+icon = icons/r.png
+aim = unit
+target = enemy
+unitType = hero
+range = 395
+cost = 95
+cooldown = 92, 81, 70
+condition = target.healthPercent <= 22
+state = R.cast
+
+[State R.cast]
+time = 0.43
+anim = skill4
+
+[Effect R.cast.seam]
+trigger = time >= 0.08
+type = play
+target = enemy
+vfx = stunStars
+vfxColor = #84DDD6
+vfxScale = 0.91
+vfxRadius = 138
+vfxTime = 0.22
+vfxCount = 5
+vfxAttach = chest
+
+[Effect R.cast.execute]
+trigger = time >= 0.23 && target.healthPercent <= 22
+type = instantKill
+
+[Effect R.cast.flash]
+trigger = time >= 0.23 && target.healthPercent <= 22
+type = play
+target = enemy
+vfx = impact
+vfxColor = #A3EEE4
+vfxRadius = 172
+vfxCount = 17
+vfxTime = 0.39
+vfxAttach = chest

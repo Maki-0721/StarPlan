@@ -76,7 +76,7 @@ namespace StarPlan
                 label.supportRichText = false;
                 label.horizontalOverflow = HorizontalWrapMode.Overflow;
                 label.text = (feedback.Kind == BattleFeedbackKind.Heal ? "+" : "") +
-                    feedback.Amount.ToString("0.##", CultureInfo.InvariantCulture);
+                    feedback.Amount.ToString("0", CultureInfo.InvariantCulture);
                 var outline = node.gameObject.AddComponent<Outline>();
                 outline.effectColor = new Color32(21, 26, 29, 235);
                 outline.effectDistance = new Vector2(1.25f, -1.25f);

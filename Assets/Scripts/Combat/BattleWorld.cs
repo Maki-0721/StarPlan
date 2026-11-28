@@ -40,7 +40,8 @@ namespace StarPlan
             actor.Position = position;
             actor.Facing = actor.Team == 1 ? Vector2.left : Vector2.right;
             actor.MoveIntent = Vector2.zero;
-            actor.DashDistance = 0;
+            actor.CancelDash();
+            actor.AirborneHeight = 0;
             actor.Action = null;
             actor.Statuses.Clear();
             actor.Shields.Clear();
@@ -67,7 +68,7 @@ namespace StarPlan
             {
                 var owner = Frame(strike.Source);
                 var target = Frame(strike.Target);
-                if (owner == null || owner.Health <= 0 || owner.Has("stun") || owner.Has("silence") ||
+                if (owner == null || owner.Health <= 0 || owner.Has("stun") || owner.Has("silence") || owner.Has("airborne") ||
                     target == null || target.Health <= 0 || target.Has("untargetable") ||
                     !AllowsDamage(strike.Source, strike.Target)) continue;
                 EmitHit(strike.Source, strike.Target, null, target.Position);

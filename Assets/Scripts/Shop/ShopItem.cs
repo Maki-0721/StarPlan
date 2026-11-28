@@ -8,6 +8,7 @@ namespace StarPlan
         public string Id { get; }
         public string Key { get; }
         public string Name { get; }
+        public string IconPath { get; }
         public string OwnerId { get; }
         public string SourceFile { get; }
         public string PackageRoot { get; }
@@ -24,11 +25,12 @@ namespace StarPlan
 
         internal ShopItem(string id, string name, string ownerId, string file, string packageRoot, int line, int price, int stack,
             IReadOnlyDictionary<string, float> stats, IReadOnlyList<string> recipe, BattleBook battle,
-            BattleSkill active, IReadOnlyList<BattleEffect> passives)
+            BattleSkill active, IReadOnlyList<BattleEffect> passives, string iconPath = null)
         {
             Id = id;
             Key = ownerId == null ? id : ownerId + ":" + id;
             Name = name;
+            IconPath = iconPath;
             OwnerId = ownerId;
             SourceFile = file;
             PackageRoot = packageRoot;
@@ -43,7 +45,7 @@ namespace StarPlan
         }
 
         internal ShopItem WithRecipe(IReadOnlyList<string> keys) =>
-            new ShopItem(Id, Name, OwnerId, SourceFile, PackageRoot, SourceLine, Price, Stack, Stats, keys, Battle, Active, Passives);
+            new ShopItem(Id, Name, OwnerId, SourceFile, PackageRoot, SourceLine, Price, Stack, Stats, keys, Battle, Active, Passives, IconPath);
 
         internal bool VisibleTo(string heroId) => OwnerId == null || PackFiles.NameComparer.Equals(heroId, OwnerId);
     }

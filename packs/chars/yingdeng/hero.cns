@@ -1,0 +1,50 @@
+[Role]
+role = support
+
+[Info]
+format = 1
+id = yingdeng
+name = 萤灯
+model = yingdeng.glb
+attack = basic
+state = Lamplight
+
+[Model]
+material = painted
+scale = 1.84
+yaw = 90
+
+[Animation]
+skill1 = raiseheal
+skill2 = lightward
+skill3 = groundlight
+skill4 = massrevive
+attack = cast
+
+[Stats]
+maxHealth = 620
+healthRegen = 2.1
+maxMana = 440
+manaRegen = 6.0
+physicalAttack = 49
+magicAttack = 32
+attackSpeed = 0.82
+armor = 22
+magicResist = 28
+moveSpeed = 342
+
+[Growth]
+maxHealth = 83
+healthRegen = 0.12
+maxMana = 30
+manaRegen = 0.30
+physicalAttack = 2.8
+magicAttack = 4.5
+attackSpeed = 0.018
+armor = 3
+magicResist = 1.8
+
+[Vfx]
+lantern = #92F4DA
+projectile = #92F4DA
+area = #92F4DA

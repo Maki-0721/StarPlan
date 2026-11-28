@@ -1,0 +1,35 @@
+[Difficulty]
+levels = easy, normal, hard
+easy.reaction = 0.54
+easy.mistake = 25
+normal.reaction = 0.30
+normal.mistake = 12
+hard.reaction = 0.12
+hard.mistake = 3
+
+[Behavior]
+keepDistance = 110
+retreatHealth = 25
+dodge = 61
+vision = normal
+
+[Strategy]
+helpLane = 51
+helpRange = 2550
+farm = 88
+push = 78
+objective = 59
+
+[SkillOrder]
+order = Q, W, E, Q, Q, R, Q, E, Q, E, R, E, E, W, W, R, W, W
+
+[Build]
+items = cube_health, cube_combined, cube_passive, cube_attack
+
+[Combo FallSlash]
+trigger = distance >= 205 && distance <= 580 && target.healthPercent <= 70 && cooldownR <= 0
+use = R, W, attack, E
+
+[Combo ChargeGuard]
+trigger = distance <= 410 && cooldownQ <= 0
+use = Q, W, attack, E

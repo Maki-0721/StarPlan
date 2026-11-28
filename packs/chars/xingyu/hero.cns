@@ -1,0 +1,52 @@
+[Role]
+role = mage
+
+[Info]
+format = 1
+id = xingyu
+name = 星语
+model = xingyu.glb
+attack = basic
+state = StarRhythm
+
+[Model]
+material = painted
+scale = 1.93
+yaw = 90
+
+[Animation]
+idle = staffidle
+skill1 = staffbolt
+skill2 = staffburst
+skill3 = staffward
+skill4 = staffvortex
+attack = cast
+
+[Stats]
+maxHealth = 578
+maxMana = 345
+physicalAttack = 47
+magicAttack = 30
+moveSpeed = 328
+attackSpeed = 0.86
+attackRange = 535
+armor = 19
+magicResist = 24
+healthRegen = 2.2
+manaRegen = 5.1
+
+[Growth]
+maxHealth = 68
+maxMana = 21
+physicalAttack = 2.3
+magicAttack = 4.5
+armor = 2.1
+magicResist = 1.5
+manaRegen = 0.12
+
+[Vfx]
+projectile = #B6A9FF
+area = #B6A9FF
+star_spark = #B6A9FF
+star_burst = #DED0FF
+star_collapse = #AD91FF

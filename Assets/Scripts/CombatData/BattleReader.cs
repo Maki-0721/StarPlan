@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 
 namespace StarPlan
@@ -24,19 +25,24 @@ namespace StarPlan
         };
         static readonly HashSet<string> Statuses = new HashSet<string>(Names)
         {
-            "stun", "root", "silence", "slow", "haste", "invisible", "untargetable", "instantKill"
+            "stun", "root", "silence", "slow", "haste", "invisible", "untargetable", "instantKill", "taunt", "airborne"
         };
         static readonly HashSet<string> ExpressionKeys = new HashSet<string>(Names)
         {
             "amount", "scale", "multiplier", "damage", "time", "speed", "range", "width", "radius", "length",
-            "interval", "count", "distance", "add", "set", "mul"
+            "interval", "count", "distance", "arc", "add", "set", "mul"
         };
+
+        static readonly string[] VisualAttachments = { "weapon", "hand_r", "hand_l", "chest", "ground" };
+        static readonly string[] PropAnimations = { "spin", "drop", "rise", "pulse", "orbit" };
+        static readonly string[] VisualImages = { ".png", ".jpg", ".jpeg" };
+        static readonly string[] PropModels = { ".glb" };
 
         internal static bool IsStat(string name) => Stats.Contains(name);
 
         internal static BattleBook Read(CnsDocument hero, CnsDocument skills,
             Func<CnsDocument, CnsDocument.Field, string> modelPath, Action<CnsDocument, int, string> warn,
-            Func<CnsDocument, CnsDocument.Field, string> iconPath = null)
+            Func<CnsDocument, CnsDocument.Field, string> iconPath = null, string assetRoot = null)
         {
             var source = skills == null ? new[] { hero } : new[] { hero, skills };
             var effects = new Dictionary<string, BattleEffect>(Names);
@@ -46,7 +52,7 @@ namespace StarPlan
                 if (string.IsNullOrWhiteSpace(entry.Get("type").Value) && entry.Section.Fields.Values.All(field => string.IsNullOrWhiteSpace(field.Value)))
                     continue;
                 Add(effectLocations, entry, entry);
-                effects.Add(entry.Name, ReadEffect(entry, effects.Count));
+                effects.Add(entry.Name, ReadEffect(entry, effects.Count, modelPath, iconPath, warn, assetRoot));
             }
 
             var linked = new HashSet<string>(Names);
@@ -188,7 +194,9 @@ namespace StarPlan
             };
         }
 
-        static BattleEffect ReadEffect(NamedSection entry, int order)
+        static BattleEffect ReadEffect(NamedSection entry, int order,
+            Func<CnsDocument, CnsDocument.Field, string> modelPath, Func<CnsDocument, CnsDocument.Field, string> imagePath,
+            Action<CnsDocument, int, string> warn, string assetRoot)
         {
             var typeField = entry.Get("type");
             if (!TryEnum(typeField.Value, out BattleEffectType type))
@@ -204,7 +212,7 @@ namespace StarPlan
                 var field = pair.Value;
                 if (string.IsNullOrWhiteSpace(field.Value)) continue;
                 fields.Add(pair.Key, field.Value);
-                if (ExpressionKeys.Contains(pair.Key))
+                if (ExpressionKeys.Contains(pair.Key) || BattleVfxSpec.Numbers.Contains(pair.Key, Names))
                 {
                     var ranked = field.Value.Split(',').Select(item => Compile(entry.Document,
                         new CnsDocument.Field(item, field.Line), pair.Key, true)).ToArray();
@@ -218,9 +226,53 @@ namespace StarPlan
             }
 
             BattleTarget? target = Text(entry, "target") == null ? (BattleTarget?)null : EnumValue(entry, "target", BattleTarget.Enemy);
-            return new BattleEffect(entry.Name, entry.Document.File, entry.Section.Line, order, type, trigger.Kind,
+            var effect = new BattleEffect(entry.Name, entry.Document.File, entry.Section.Line, order, type, trigger.Kind,
                 trigger.Condition, Number(entry, "chance", 100), Number(entry, "delay", 0), Number(entry, "repeat", 0),
                 target, UnitTypes(entry, "unitType"), ReadOnly(fields), ReadOnly(expressions), ReadOnly(references));
+            if (effect.HasVisual)
+            {
+                effect.VisualAssetRoot = assetRoot;
+                var color = entry.Get("vfxColor");
+                if (!string.IsNullOrWhiteSpace(color.Value))
+                {
+                    if ((color.Value.Length == 7 || color.Value.Length == 9) && color.Value[0] == '#' &&
+                        color.Value.Skip(1).All(Uri.IsHexDigit)) effect.VisualColor = color.Value;
+                    else warn?.Invoke(entry.Document, color.Line, "vfxColor 需写 #RRGGBB 或 #RRGGBBAA，使用默认颜色");
+                }
+                effect.VisualAttach = ReadVisualOption(entry, "vfxAttach", VisualAttachments, warn);
+                effect.VisualPropAnim = ReadVisualOption(entry, "propAnim", PropAnimations, warn);
+                effect.VisualTexture = ReadVisualAsset(entry, "vfxTexture", imagePath, VisualImages, warn);
+                effect.VisualProp = ReadVisualAsset(entry, "prop", modelPath, PropModels, warn);
+            }
+            return effect;
+        }
+
+        static string ReadVisualOption(NamedSection entry, string key, string[] choices, Action<CnsDocument, int, string> warn)
+        {
+            var field = entry.Get(key);
+            if (string.IsNullOrWhiteSpace(field.Value)) return null;
+            string value = choices.FirstOrDefault(choice => Names.Equals(choice, field.Value));
+            if (value == null) warn?.Invoke(entry.Document, field.Line, key + " 无法识别，使用默认设置");
+            return value;
+        }
+
+        static string ReadVisualAsset(NamedSection entry, string key,
+            Func<CnsDocument, CnsDocument.Field, string> resolve, string[] extensions,
+            Action<CnsDocument, int, string> warn)
+        {
+            var field = entry.Get(key);
+            if (string.IsNullOrWhiteSpace(field.Value)) return null;
+            if (resolve == null || !extensions.Contains(Path.GetExtension(field.Value), Names))
+            {
+                warn?.Invoke(entry.Document, field.Line, key + " 无法读取指定格式，使用默认特效");
+                return null;
+            }
+            try { return resolve(entry.Document, field); }
+            catch (PackReadException error)
+            {
+                warn?.Invoke(entry.Document, field.Line, error.Message + "，使用默认特效");
+                return null;
+            }
         }
 
         static (BattleTriggerKind Kind, BattleExpression Condition) ReadTrigger(NamedSection entry)
@@ -250,7 +302,7 @@ namespace StarPlan
                     OneOf(entry, "homing", "true", "false");
                     break;
                 case BattleEffectType.Area:
-                    OneOf(entry, "shape", "circle", "rect");
+                    OneOf(entry, "shape", "circle", "rect", "global");
                     OneOf(entry, "follow", "self", "none");
                     break;
                 case BattleEffectType.Summon:

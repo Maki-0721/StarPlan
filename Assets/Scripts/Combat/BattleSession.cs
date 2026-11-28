@@ -112,6 +112,11 @@ namespace StarPlan
             Capture();
             UpdateSummonIntents();
 
+            foreach (var actor in actors)
+            {
+                var target = TauntTarget(actor, Frame(actor));
+                if (target != null) Begin(new Command(actor, BattleActor.AttackSlot, Frame(target).Position, target), true);
+            }
             foreach (var command in commands) Begin(command);
             commands.Clear();
             ApplyWorldCommands();
@@ -153,6 +158,7 @@ namespace StarPlan
                 }
                 actor.Shields.RemoveAll(shield => shield.Ends <= Tick || shield.Amount <= 0);
                 actor.Statuses.RemoveAll(status => status.Ends <= Tick);
+                actor.UpdateAirborneHeight();
                 actor.Modifiers.RemoveAll(modifier => modifier.Ends <= Tick);
                 Expire(ref actor.Passive);
                 Expire(ref actor.Stance);
@@ -198,11 +204,27 @@ namespace StarPlan
         BattleFrame Frame(BattleActor actor) =>
             actor != null && snapshots.TryGetValue(actor, out var frame) ? frame : null;
 
-        void Begin(Command command)
+        BattleActor TauntTarget(BattleActor actor, BattleFrame frame)
+        {
+            if (actor.IsStructure) return null;
+            BattleActor target = null;
+            long expires = 0;
+            foreach (var taunt in frame.Taunts)
+            {
+                if (taunt.Ends < expires || !Selectable(actor, taunt.Source, BattleTarget.Enemy, BattleUnitType.All,
+                    frame.Position, float.PositiveInfinity)) continue;
+                target = taunt.Source;
+                expires = taunt.Ends;
+            }
+            return target;
+        }
+
+        void Begin(Command command, bool forcedAttack = false)
         {
             var source = command.Actor;
             var frame = Frame(source);
-            if (frame == null || frame.Health <= 0 || source.Action != null) return;
+            if (frame == null || frame.Health <= 0 || source.Action != null || frame.Has("airborne")) return;
+            if (!forcedAttack && TauntTarget(source, frame) != null) return;
             var gear = command.Gear;
             if (gear != null ? !gear.Equipped || source.ItemCooldown(gear) > 0 : source.Cooldown(command.Slot) > 0) return;
             bool attack = command.Slot == BattleActor.AttackSlot;
@@ -340,7 +362,7 @@ namespace StarPlan
         static readonly string[] NumberFields =
         {
             "amount", "scale", "multiplier", "time", "speed", "range", "width", "radius", "length", "interval", "count",
-            "distance", "add", "set", "mul"
+            "distance", "arc", "add", "set", "mul"
         };
 
         void Prepare(BattleEffect effect, BattleRun run, Signal signal, bool direct = false)
@@ -375,6 +397,15 @@ namespace StarPlan
             {
                 var value = effect.Value(field, run.Rank);
                 if (value != null) work.Values[field] = value.Evaluate(resolve, invalid);
+            }
+            if (effect.HasVisual)
+            {
+                foreach (string field in BattleVfxSpec.Numbers)
+                {
+                    var value = effect.Value(field, run.Rank);
+                    if (value != null) work.Values[field] = value.Evaluate(resolve, invalid);
+                }
+                work.Visual = new BattleVfxSpec(effect, work.Values, run.Gear?.Item.PackageRoot ?? source.PackageRoot);
             }
             if (effect.Delay > 0)
             {
@@ -426,6 +457,8 @@ namespace StarPlan
                 case "time": return (Tick - run.Started) * TickSeconds;
                 case "distance": return owner == null ? 0 : Vector2.Distance(owner.Position, other?.Position ?? point);
                 case "damagedealt": return damage;
+                case "behind": return owner != null && other != null &&
+                    Vector2.Dot(other.Facing, (owner.Position - other.Position).normalized) < -.5f ? 1 : 0;
                 default: return owner?.Read(name, source.Id) ?? 0;
             }
         }
@@ -435,17 +468,27 @@ namespace StarPlan
             foreach (var actor in actors)
             {
                 var frame = Frame(actor);
-                if (frame.Health <= 0) continue;
+                if (frame.Health <= 0 || frame.Has("airborne")) continue;
                 Vector2 delta = Vector2.zero;
                 if (actor.DashDistance > 0)
                 {
                     float travel = Mathf.Min(actor.DashDistance, actor.DashSpeed * TickSeconds);
                     actor.DashDistance -= travel;
+                    if (actor.DashArc > 0)
+                        actor.DashHeight = BattleActor.ArcHeight(actor.DashArc, 1 - actor.DashDistance / actor.DashLength);
                     delta = actor.DashDirection * travel;
                 }
                 else if (!frame.Has("stun") && !frame.Has("root"))
                 {
-                    delta = actor.MoveIntent * (Mathf.Max(0, frame.Stat("moveSpeed")) * TickSeconds);
+                    Vector2 intent = actor.MoveIntent;
+                    var target = TauntTarget(actor, frame);
+                    if (target != null)
+                    {
+                        Vector2 offset = Frame(target).Position - frame.Position;
+                        float range = actor.AttackRange;
+                        intent = offset.sqrMagnitude <= range * range ? Vector2.zero : offset.normalized;
+                    }
+                    delta = intent * (Mathf.Max(0, frame.Stat("moveSpeed")) * TickSeconds);
                 }
                 if (delta.sqrMagnitude <= 0) continue;
 
@@ -531,10 +574,13 @@ namespace StarPlan
         void EmitHit(BattleActor source, BattleActor target, BattleRun run, Vector2 point, IReadOnlyList<string> names = null) =>
             nextSignals.Add(new Signal(BattleTriggerKind.OnHit, source, target, run, point, references: names));
 
-        void Play(BattleActor source, BattleActor target, Vector2 point, string anim, string vfx, string sound)
+        void Play(BattleActor source, BattleActor target, Vector2 point, string anim, string vfx, string sound,
+            float radius = 58f, BattleVfxSpec visual = null, Vector2? direction = null, bool propOnly = false)
         {
-            if (!string.IsNullOrEmpty(anim) || !string.IsNullOrEmpty(vfx) || !string.IsNullOrEmpty(sound))
-                playEvents.Add(new BattlePlayEvent(source, target, point, anim, vfx, sound));
+            if (!string.IsNullOrEmpty(anim) || !string.IsNullOrEmpty(vfx) || !string.IsNullOrEmpty(sound) ||
+                visual?.PropPath != null)
+                playEvents.Add(new BattlePlayEvent(source, target, point, anim, vfx, sound, radius,
+                    visual, direction ?? source.Facing, propOnly));
         }
 
         void SetCooldown(BattleActor actor, string slot, float seconds) =>
@@ -614,6 +660,7 @@ namespace StarPlan
             internal readonly Vector2 Point;
             internal readonly BattleTriggerKind? SignalKind;
             internal readonly Dictionary<string, float> Values = new Dictionary<string, float>(BattleActor.Names);
+            internal BattleVfxSpec Visual;
             internal BattleActor Source => Run.Source;
 
             internal Work(BattleEffect effect, BattleRun run, BattleActor target, BattleActor eventTarget, Vector2 point,

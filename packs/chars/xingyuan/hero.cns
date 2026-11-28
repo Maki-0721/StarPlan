@@ -1,0 +1,48 @@
+[Role]
+role = tank
+
+[Info]
+format = 1
+id = xingyuan
+name = 星垣
+model = xingyuan.glb
+attack = basic
+state = Bastion
+
+[Model]
+material = painted
+scale = 2.20
+yaw = 90
+
+[Animation]
+skill1 = shieldbash
+skill2 = taunt
+skill3 = shieldcharge
+skill4 = rallywall
+attack = slash
+
+[Stats]
+maxHealth = 800
+healthRegen = 2.5
+maxMana = 365
+manaRegen = 5
+physicalAttack = 60
+attackSpeed = 0.74
+armor = 39
+magicResist = 34
+moveSpeed = 320
+
+[Growth]
+maxHealth = 106
+healthRegen = 0.16
+maxMana = 25
+manaRegen = 0.22
+physicalAttack = 3.4
+attackSpeed = 0.022
+armor = 4
+magicResist = 2.5
+
+[Vfx]
+citadel = #FFC576
+projectile = #FFC576
+area = #FFC576

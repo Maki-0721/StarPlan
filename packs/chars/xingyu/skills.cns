@@ -1,0 +1,274 @@
+[State StarRhythm]
+name = 星律回响
+desc = 普攻或技能命中敌方单位时回复 4 点法力。对同一目标每 1.8 秒最多回复一次。
+icon = icons/passive.png
+
+[Effect StarRhythm.echo]
+trigger = onHit
+type = setVar
+target = self
+var = mana
+add = 4
+repeat = 1.8
+
+[Attack basic]
+name = 星杖微光
+desc = 射出一颗追踪微星，造成物理伤害。
+aim = unit
+range = 535
+state = Staff.cast
+
+[State Staff.cast]
+time = 0.24
+anim = attack
+
+[Effect Staff.cast.launch]
+trigger = time >= 0.13
+type = projectile
+speed = 1750
+range = 620
+width = 32
+height = 105
+homing = true
+onHit = Staff.hit
+vfx = projectile
+vfxColor = #ADA3FF
+vfxWidth = 28
+vfxTrailLength = 155
+vfxCount = 5
+
+[Effect Staff.hit]
+type = damage
+amount = physicalAttack
+kind = physical
+
+[Skill Q]
+name = 星弹
+desc = 沿指定方向射出一颗发亮的星弹，对首个命中的敌方单位造成法术伤害。
+icon = icons/q.png
+aim = direction
+range = 865
+width = 82
+cooldown = 6.5, 6.2, 5.9, 5.6, 5.3
+cost = 42, 45, 48, 51, 54
+state = StarBolt.cast
+
+[State StarBolt.cast]
+time = 0.26
+anim = skill1
+
+[Effect StarBolt.cast.launch]
+trigger = time >= 0.13
+type = projectile
+speed = 1570
+width = 82
+height = 115
+onHit = StarBolt.hit, StarBolt.spark
+vfx = projectile
+vfxColor = #BC88FF
+vfxScale = 1.18
+vfxWidth = 57
+vfxTrailLength = 243
+vfxCount = 9
+
+[Effect StarBolt.hit]
+type = damage
+amount = 49, 67, 85, 103, 121
+scale = magicAttack * 0.68
+kind = magic
+
+[Effect StarBolt.spark]
+type = play
+vfx = impact
+vfxColor = #D2A8FF
+vfxRadius = 94
+vfxCount = 9
+vfxTime = 0.29
+
+[Skill W]
+name = 落点星爆
+desc = 标记指定地面，约半秒后引爆，对圈内敌人造成法术伤害。
+icon = icons/w.png
+aim = point
+range = 760
+radius = 225
+cooldown = 10.5, 10, 9.5, 9, 8.5
+cost = 60, 63, 66, 69, 72
+state = StarBurst.cast
+
+[State StarBurst.cast]
+time = 0.54
+anim = skill2
+
+[Effect StarBurst.cast.mark]
+trigger = time >= 0.02
+type = area
+shape = circle
+radius = 225
+time = 0.46
+interval = 1
+vfx = groundRing
+vfxColor = #C6A6FF
+vfxRadius = 225
+vfxInnerRadius = 113
+vfxRotation = 23
+
+[Effect StarBurst.cast.burst]
+trigger = time >= 0.47
+type = area
+shape = circle
+radius = 225
+time = 0.20
+interval = 1
+inside = StarBurst.hit
+
+[Effect StarBurst.cast.flash]
+trigger = time >= 0.47
+type = play
+vfx = impact
+vfxColor = #DFBCFF
+vfxRadius = 225
+vfxCount = 13
+vfxTime = 0.42
+vfxAttach = ground
+
+[Effect StarBurst.hit]
+type = damage
+amount = 69, 94, 119, 144, 169
+scale = magicAttack * 0.57
+kind = magic
+
+[Skill E]
+name = 星盘护身
+desc = 双环星盘在身边展开，为自己提供持续 2.6 秒的护盾。
+icon = icons/e.png
+aim = none
+target = self
+cooldown = 13, 12.5, 12, 11.5, 11
+cost = 43, 46, 49, 52, 55
+state = StarWard.cast
+
+[State StarWard.cast]
+time = 0.18
+anim = skill3
+
+[Effect StarWard.cast.shield]
+trigger = time >= 0
+type = shield
+target = self
+amount = 62, 83, 104, 125, 146
+scale = magicAttack * 0.52
+time = 2.6
+vfx = shield
+vfxColor = #B990FF
+vfxOpacity = 0.23
+vfxEdgeBrightness = 1.72
+vfxTime = 2.6
+
+[Effect StarWard.cast.inner]
+trigger = time >= 0
+type = area
+shape = circle
+follow = self
+target = self
+radius = 105
+time = 1.1
+interval = 2
+vfx = aura
+vfxColor = #E1C7FF
+vfxRotation = 35
+
+[Effect StarWard.cast.outer]
+trigger = time >= 0
+type = area
+shape = circle
+follow = self
+target = self
+radius = 153
+time = 1.1
+interval = 2
+vfx = groundRing
+vfxColor = #AB88F5
+vfxRotation = -31
+
+[Skill R]
+name = 引力奇点
+desc = 在目标位置维持 2.8 秒的奇点，周期性造成法术伤害和减速。敌人踏入内圈时还会短暂定身。
+icon = icons/r.png
+aim = point
+range = 720
+radius = 320
+cooldown = 69, 61, 53
+cost = 110, 120, 130
+state = Singularity.cast
+
+[State Singularity.cast]
+time = 0.37
+anim = skill4
+
+[Effect Singularity.cast.field]
+trigger = time >= 0.23
+type = area
+shape = circle
+radius = 320
+time = 2.8
+interval = 0.55
+inside = Singularity.damage, Singularity.slow
+vfx = field
+vfxColor = #A17AF4
+vfxRadius = 320
+vfxInnerRadius = 116
+vfxRotation = 20
+vfxOpacity = 0.73
+vfxAttach = ground
+prop = props/prop_astrolabe.glb
+propScale = 2.55
+propTime = 2.8
+propAnim = spin
+propSpin = 42
+
+[Effect Singularity.cast.core]
+trigger = time >= 0.23
+type = area
+shape = circle
+radius = 116
+time = 2.8
+interval = 3
+onEnter = Singularity.bind
+vfx = groundRing
+vfxColor = #DAB4FF
+vfxRadius = 116
+vfxInnerRadius = 69
+vfxRotation = -45
+
+[Effect Singularity.cast.flash]
+trigger = time >= 0.23
+type = play
+vfx = impact
+vfxColor = #B987FF
+vfxRadius = 148
+vfxCount = 10
+vfxTime = 0.39
+vfxAttach = ground
+
+[Effect Singularity.damage]
+type = damage
+amount = 19, 24, 29
+scale = magicAttack * 0.19
+kind = magic
+
+[Effect Singularity.slow]
+type = addStatus
+status = slow
+amount = 25, 30, 35
+time = 0.65
+
+[Effect Singularity.bind]
+type = addStatus
+status = root
+time = 0.48, 0.54, 0.60
+vfx = beam
+vfxColor = #E0ABFF
+vfxWidth = 31
+vfxTime = 0.50
+vfxOpacity = 0.78

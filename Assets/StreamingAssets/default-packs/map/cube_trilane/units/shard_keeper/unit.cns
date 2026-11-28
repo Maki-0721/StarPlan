@@ -1,8 +1,7 @@
 [Info]
 id = shard_keeper
-name = 碎片守卫
+name = 晶甲虫
 kind = monster
-model = cube
 
 [Stats]
 maxHealth = 280
@@ -33,3 +32,16 @@ exp = 55
 [Growth]
 maxHealth = 9
 physicalAttack = 1
+
+[Model]
+scale = 0.91
+sharedModel = models/crystal_beetle.glb
+
+[Motion]
+bob = 0.018
+period = 2.3
+sway = 2
+runLean = 7
+attackLean = 12
+attackCrouch = 0.15
+attackLunge = 28

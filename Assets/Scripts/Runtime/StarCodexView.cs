@@ -17,6 +17,7 @@ namespace StarPlan
         readonly ScrollRect list;
         readonly Text title, listTitle;
         readonly StarHeroPreview preview;
+        readonly HeroPortraits portraits;
         readonly Dictionary<ContentPack, Image> listSurfaces = new Dictionary<ContentPack, Image>();
         readonly Dictionary<string, Task<Texture2D>> textures = new Dictionary<string, Task<Texture2D>>(PackFiles.NameComparer);
         ScrollRect skinChoices;
@@ -26,9 +27,10 @@ namespace StarPlan
 
         internal bool IsOpen => root.gameObject.activeSelf;
 
-        internal StarCodexView(Transform parent, Action onBack, Action<HeroPack, SkinPack> onBackground)
+        internal StarCodexView(Transform parent, Action onBack, Action<HeroPack, SkinPack> onBackground, HeroPortraits portraits)
         {
             background = onBackground;
+            this.portraits = portraits;
             var canvas = new GameObject("Star Codex", typeof(RectTransform), typeof(Canvas),
                 typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvas.transform.SetParent(parent, false);
@@ -117,7 +119,7 @@ namespace StarPlan
             var row = StarTheme.Node(rows, pack.Name, 0, 0, 1, 1);
             row.gameObject.AddComponent<LayoutElement>().preferredHeight = 81;
             listSurfaces[pack] = Button(row, null, new Color32(21, 24, 63, 200), select, StarTheme.Ink, 12);
-            Portrait(row, "Card portrait", pack.Id, pack.Name, picture, .029f, .113f, .19f, .887f);
+            Portrait(row, "Card portrait", pack.Id, pack.Name, picture, .029f, .113f, .19f, .887f, pack as HeroPack);
             Label(row, "Card name", pack.Name, 24, .224f, .08f, .966f, .55f, StarTheme.Ink);
             Label(row, "Card summary", summary, 17, .224f, .58f, .966f, .949f, StarTheme.Muted);
         }
@@ -261,7 +263,7 @@ namespace StarPlan
                 Button(node, null, option == skin ? new Color32(107, 85, 98, 231) :
                     new Color32(28, 29, 72, 187), () => SelectHero(hero, option), StarTheme.Ink);
                 Portrait(node, "Skin portrait", option?.Id ?? hero.Id, name, option?.PortraitPath ?? hero.PortraitPath,
-                    .232f, .024f, .768f, .665f);
+                    .232f, .024f, .768f, .665f, hero, option);
                 Label(node, "Skin name", name, 16, .031f, .69f, .969f, .966f, StarTheme.Ink, TextAnchor.MiddleCenter);
             }
         }
@@ -322,9 +324,14 @@ namespace StarPlan
         }
 
         void Portrait(RectTransform parent, string label, string id, string name, string path,
-            float left, float top, float right, float bottom)
+            float left, float top, float right, float bottom, HeroPack hero = null, SkinPack skin = null)
         {
             var circle = StarTheme.Square(StarTheme.Node(parent, label, left, top, right, bottom));
+            if (hero != null)
+            {
+                new HeroPortraitBadge(circle, 25, "Planet art").Set(portraits, hero, skin);
+                return;
+            }
             StarTheme.RoundMask(circle);
             var tint = StarTheme.Node(circle, "Planet tint", 0, 0, 1, 1).gameObject.AddComponent<Image>();
             tint.sprite = StarTheme.Planet(id);

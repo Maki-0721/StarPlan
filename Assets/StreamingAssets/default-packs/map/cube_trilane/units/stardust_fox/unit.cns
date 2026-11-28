@@ -1,0 +1,47 @@
+[Info]
+id = stardust_fox
+name = 星尘狐
+kind = monster
+
+[Stats]
+maxHealth = 280
+physicalAttack = 24
+moveSpeed = 280
+attackSpeed = 0.85
+
+[Range]
+sight = 465
+attack = 145
+leash = 630
+
+[AI]
+mode = passive
+target = attacker
+helpCamp = true
+returnHeal = true
+
+[Skill pulse]
+cooldown = 5
+trigger = distance <= 150
+damage = 28
+
+[Reward]
+gold = 35
+exp = 55
+
+[Growth]
+maxHealth = 9
+physicalAttack = 1
+
+[Model]
+scale = 0.89
+sharedModel = models/stardust_fox.glb
+
+[Motion]
+bob = 0.028
+period = 2.1
+sway = 2.8
+runLean = 9
+attackLean = 14
+attackCrouch = 0.14
+attackLunge = 36

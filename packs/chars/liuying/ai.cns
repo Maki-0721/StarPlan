@@ -1,0 +1,34 @@
+[Difficulty]
+levels = easy, normal, hard
+easy.reaction = 0.44
+easy.mistake = 26
+normal.reaction = 0.24
+normal.mistake = 11
+hard.reaction = 0.11
+hard.mistake = 3
+
+[Behavior]
+keepDistance = 119
+retreatHealth = 32
+dodge = 76
+
+[Strategy]
+helpLane = 75
+helpRange = 2050
+farm = 62
+push = 59
+objective = 48
+
+[SkillOrder]
+order = Q, E, W, Q, Q, R, Q, E, Q, E, R, E, E, W, W, R, W, W
+
+[Build]
+items = cube_attack, cube_active, cube_health, cube_combined
+
+[Combo Finish]
+trigger = distance <= 390 && target.healthPercent <= 22 && cooldownR <= 0
+use = R
+
+[Combo Ambush]
+trigger = distance <= 603 && cooldownQ <= 0
+use = Q, E, attack, W
