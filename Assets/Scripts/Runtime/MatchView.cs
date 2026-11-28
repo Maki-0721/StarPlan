@@ -1,0 +1,1010 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace StarPlan
+{
+    internal sealed class MatchView : IDisposable
+    {
+        static readonly Color Background = StarTheme.Space;
+        static readonly Color Panel = StarTheme.Panel;
+        static readonly Color Edge = new Color32(33, 38, 79, 181);
+        static readonly Color Primary = StarTheme.Blue;
+        static readonly Color Gold = StarTheme.Gold;
+        static readonly Color TextColor = StarTheme.Ink;
+        static readonly Color TitleColor = StarTheme.Title;
+        static readonly Color Muted = StarTheme.Muted;
+        static readonly Color Enemy = StarTheme.Red;
+        static readonly Color Overlay = new Color32(7, 10, 28, 187);
+        static readonly Color Health = new Color32(61, 191, 126, 255);
+        static readonly Color HealthLight = new Color32(159, 240, 196, 255);
+        static readonly Color Mana = new Color32(111, 170, 254, 255);
+        const int FeedRows = 4;
+        const float FeedSeconds = 5f;
+        static readonly string[] SkillSlots = { "Q", "W", "E", "R" };
+        static readonly string[] Difficulties = { "简单", "普通", "困难" };
+
+        sealed class Slot
+        {
+            internal RawImage Art;
+            internal Text Name, Time, Cost, Shortcut;
+            internal Image Shade, Glow, Frame;
+            internal MatchEmptyItemFrame Empty;
+            internal string Icon;
+        }
+
+        sealed class KillNotice
+        {
+            internal BattleActor Killer, Victim;
+            internal float Expires;
+        }
+
+        readonly Canvas canvas;
+        readonly RectTransform root, draft, loading, hud, score, scoreRows, escape, confirmation, manaBar, feed;
+        readonly Text loadText, allies, enemies, clock, identity, level, healthText, manaText, goldText, status, portraitFallback;
+        readonly Image loadFill, healthFill, shieldFill, manaFill, portraitPlanet;
+        readonly RawImage portrait, minimap;
+        readonly MatchMapMarkers markers;
+        readonly MatchMapPointer mapInput;
+        readonly MatchMapViewport mapViewport;
+        readonly Slot[] skills = new Slot[4], items = new Slot[6];
+        readonly SkillBadges auxiliarySkills;
+        readonly Button[] upgrades = new Button[4];
+        readonly Font font;
+        readonly Sprite healthGradient;
+        readonly Material minimapMaterial;
+        readonly List<KillNotice> notices = new List<KillNotice>(FeedRows);
+        readonly Dictionary<string, Task<Texture2D>> textures = new Dictionary<string, Task<Texture2D>>(StringComparer.Ordinal);
+        Camera mapCamera;
+        RenderTexture mapTarget;
+        MatchSession match;
+        string portraitFile;
+        float refreshTime;
+        float scoreTime;
+        bool disposed;
+
+        internal RectTransform Marks { get; }
+        internal RectTransform ShopRoot { get; }
+        internal bool EscapeOpen => escape.gameObject.activeSelf;
+        internal bool ScoreOpen => score.gameObject.activeSelf;
+        internal bool IsDraft => draft.gameObject.activeSelf;
+        internal bool IsResult { get; private set; }
+
+        internal MatchView(Transform parent, Font font, Action closeMenu, Action surrender, Action<string> levelSkill)
+        {
+            this.font = StarTheme.BodyFont ?? font;
+            healthGradient = Gradient(Health, HealthLight);
+            var stage = new GameObject("Match UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            stage.transform.SetParent(parent, false);
+            canvas = stage.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 20;
+            var scaler = stage.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = .5f;
+            root = stage.GetComponent<RectTransform>();
+
+            draft = Rect(root, "Team seats", 0, 0, 1, 1, Background);
+            loading = Rect(root, "Loading match", 0, 0, 1, 1, Background);
+            StarTheme.PaintBackground(loading);
+            var loadPanel = Box(loading, "Loading panel", .268f, .40f, .732f, .64f);
+            loadText = Label(loadPanel, "", 38, .05f, .45f, .95f, .88f, TextAnchor.MiddleCenter, title: true);
+            var loadingBar = Rect(loadPanel, "Loading progress", .11f, .28f, .89f, .39f);
+            StarTheme.PanelImage(loadingBar, Background, 9);
+            loadFill = Rect(loadingBar, "Loading fill", 0, 0, 1, 1, Gold).GetComponent<Image>();
+            loadFill.sprite = StarTheme.GoldGradient(9);
+            loadFill.type = Image.Type.Sliced;
+            loadFill.color = Color.white;
+
+            Marks = Rect(root, "Match readouts", 0, 0, 1, 1);
+            hud = Rect(root, "Match HUD", 0, 0, 1, 1);
+            var top = Fixed(hud, "Match score", .5f, 1, 298, 68, 0, -54);
+            StarTheme.PanelImage(top, radius: 34);
+            allies = Label(top, "", 31, .02f, .18f, .38f, .88f, TextAnchor.MiddleCenter, Primary, title: true);
+            enemies = Label(top, "", 31, .62f, .18f, .98f, .88f, TextAnchor.MiddleCenter, Enemy, title: true);
+            StarTheme.Star(Fixed(top, "Score star", .5f, .68f, 32, 32));
+            clock = Label(top, "", 17, .37f, .09f, .63f, .43f, TextAnchor.MiddleCenter, Muted);
+            feed = Rect(hud, "Kill feed", 1, 1, 1, 1);
+
+            var deck = Box(hud, "Skills and equipment", .241f, .028f, .779f, .153f);
+            auxiliarySkills = new SkillBadges(Fixed(deck, "Passive and basic attack", .214f, 1.28f, 0, 0), 41, false);
+            var portraitPanel = Fixed(deck, "Player portrait", .011f, .84f, 110, 110);
+            var portraitCut = Rect(portraitPanel, "Portrait mask", .06f, .06f, .94f, .94f);
+            StarTheme.RoundMask(portraitCut);
+            portraitPlanet = Rect(portraitCut, "Portrait planet", 0, 0, 1, 1, Background).GetComponent<Image>();
+            portraitPlanet.color = Color.white;
+            portraitFallback = Label(portraitCut, "", 40, 0, 0, 1, 1, TextAnchor.MiddleCenter, title: true);
+            portrait = Rect(portraitCut, "Portrait art", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
+            portrait.raycastTarget = false;
+            portrait.enabled = false;
+            StarTheme.Image(Rect(portraitPanel, "Portrait rim", -.05f, -.05f, 1.05f, 1.05f), "skill_ring");
+            var badge = Fixed(portraitPanel, "Level badge", .90f, .12f, 50, 50);
+            var badgeDisk = Rect(badge, "Level backing", .17f, .17f, .83f, .83f, Background).GetComponent<Image>();
+            badgeDisk.sprite = StarTheme.Disk;
+            StarTheme.Image(Rect(badge, "Level star", 0, 0, 1, 1), "level_badge");
+            level = Label(badge, "", 20, .16f, .16f, .84f, .87f, TextAnchor.MiddleCenter, title: true);
+            identity = Label(deck, "", 24, .087f, .745f, .301f, .97f, TextAnchor.MiddleLeft, title: true);
+            var healthBar = Rect(deck, "Health", .087f, .50f, .303f, .722f);
+            healthFill = Bar(healthBar, Health, out shieldFill, out healthText, healthGradient);
+            manaBar = Rect(deck, "Mana", .087f, .256f, .303f, .469f);
+            manaFill = Bar(manaBar, Mana, out _, out manaText);
+            StarTheme.Image(Fixed(deck, "Coin star", .018f, .15f, 25, 25), "coin_star");
+            goldText = Label(deck, "", 19, .034f, .022f, .15f, .275f, TextAnchor.MiddleLeft, Gold);
+            status = Label(deck, "", 17, .158f, .022f, .305f, .275f, TextAnchor.MiddleRight, Muted);
+
+            for (int i = 0; i < skills.Length; i++)
+            {
+                string key = SkillSlots[i];
+                float x = .361f + i * .077f;
+                float diameter = i == 3 ? 80 : 68;
+                var skill = Fixed(deck, key + " slot", x, .513f, diameter, diameter);
+                skills[i] = MakeSlot(skill, key, true);
+                skills[i].Cost = Label(deck, "", 16, x - .027f, .014f, x + .027f, .184f, TextAnchor.MiddleCenter, Primary);
+                skills[i].Cost.name = "Mana cost " + key;
+                var upgrade = Fixed(deck, "Upgrade " + key, x, .923f, 28, 26);
+                upgrades[i] = PaintButton(upgrade, "+", () => levelSkill(key), Gold, Background, 18, 9);
+            }
+            for (int i = 0; i < items.Length; i++)
+            {
+                string key = (i + 1).ToString();
+                float x = .662f + i * .058f;
+                var item = Fixed(deck, key + " slot", x, .52f, 49, 49);
+                items[i] = MakeSlot(item, key, false);
+                Label(deck, key, 14, x - .022f, .089f, x + .022f, .236f, TextAnchor.MiddleCenter, Muted);
+            }
+
+            var mapFrame = Fixed(hud, "Minimap", 1, 0, 292, 292, -163, 161);
+            var mapRect = Rect(mapFrame, "Minimap round mask", .075f, .075f, .925f, .925f);
+            StarTheme.RoundMask(mapRect);
+            minimap = Rect(mapRect, "Orthographic map portrait", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
+            var minimapShader = Resources.Load<Shader>("Minimap/StarPlanMinimap");
+            if (minimapShader && minimapShader.isSupported)
+            {
+                minimapMaterial = new Material(minimapShader);
+                minimapMaterial.SetColor("_Space", Background);
+                minimapMaterial.SetColor("_Grid", Muted);
+                minimap.material = minimapMaterial;
+            }
+            markers = Rect(mapRect, "Unit markers", 0, 0, 1, 1).gameObject.AddComponent<MatchMapMarkers>();
+            markers.raycastTarget = false;
+            mapInput = mapRect.gameObject.AddComponent<MatchMapPointer>();
+            mapViewport = Rect(mapRect, "Camera viewport", 0, 0, 1, 1).gameObject.AddComponent<MatchMapViewport>();
+            mapViewport.raycastTarget = false;
+            StarTheme.Rotation(StarTheme.Image(Rect(mapFrame, "Minimap ring", 0, 0, 1, 1), "minimap_ring"), 105);
+
+            score = Rect(root, "Scoreboard", 0, 0, 1, 1, Overlay);
+            scoreRows = Box(score, "Scoreboard table", .105f, .073f, .895f, .928f);
+            ShopRoot = Rect(root, "Match shop root", 0, 0, 1, 1);
+            escape = Rect(root, "Match menu", 0, 0, 1, 1, Overlay);
+            var menu = Box(escape, "Escape panel", .371f, .302f, .629f, .698f);
+            Label(menu, "对局菜单", 36, .05f, .71f, .95f, .94f, TextAnchor.MiddleCenter, title: true);
+            Button(menu, "继续", .1f, .425f, .9f, .64f, closeMenu, Gold, Background);
+            Button(menu, "投降", .1f, .14f, .9f, .355f, OpenConfirmation, Edge, Enemy);
+            confirmation = Rect(escape, "Confirm surrender", 0, 0, 1, 1, Overlay);
+            var confirm = Box(confirmation, "Surrender confirmation", .347f, .35f, .653f, .65f);
+            Label(confirm, "确认投降？本队将判负。", 30, .06f, .50f, .94f, .91f, TextAnchor.MiddleCenter, title: true);
+            Button(confirm, "取消", .07f, .15f, .48f, .454f, () => confirmation.gameObject.SetActive(false), Edge, TextColor);
+            Button(confirm, "确认投降", .52f, .15f, .93f, .454f, surrender, Gold, Background);
+            Hide();
+        }
+
+        internal void ShowDraft(MapPack map, MatchDraft picks, MatchDifficulty difficulty, IReadOnlyList<string> eligible,
+            Action<string> moveSeat, Action<MatchDifficulty> setDifficulty, Action enter, Action back)
+        {
+            SetScreen(draft);
+            Clear(draft);
+            StarTheme.PaintBackground(draft);
+            Label(draft, "选择席位", 48, .086f, .865f, .48f, .96f, TextAnchor.MiddleLeft, title: true);
+            StarTheme.Constellation(Rect(draft, "Seat title stars", .206f, .884f, .298f, .942f));
+            Label(draft, map.Name, 27, .52f, .872f, .914f, .955f, TextAnchor.MiddleRight, Muted);
+            DrawSeats(picks.TeamA, .085f, "我方", Primary, eligible, moveSeat);
+            DrawSeats(picks.TeamB, .515f, "敌方", Enemy, Array.Empty<string>(), moveSeat);
+            Label(draft, picks.RepeatedHeroes ? "人物包不足，部分席位使用重复人物。" : "",
+                19, .085f, .168f, .914f, .206f, TextAnchor.MiddleLeft, Muted);
+            Label(draft, "人机难度", 23, .243f, .091f, .337f, .149f, TextAnchor.MiddleRight);
+            for (int i = 0; i < 3; i++)
+            {
+                var option = (MatchDifficulty)i;
+                float x = .353f + i * .091f;
+                bool current = option == difficulty;
+                Button(draft, Difficulties[i], x, .091f, x + .083f, .151f,
+                    () => setDifficulty(option), current ? Gold : Panel, current ? Background : TextColor);
+            }
+            Button(draft, "回大厅", .085f, .067f, .205f, .15f, back, Panel, TextColor);
+            Button(draft, "进入", .77f, .067f, .915f, .15f, enter, Gold, Background, 30);
+        }
+
+        void DrawSeats(IReadOnlyList<MatchSeatPick> picks, float x, string team, Color color,
+            IReadOnlyList<string> eligible, Action<string> moveSeat)
+        {
+            var panel = Box(draft, team, x, .211f, x + .400f, .849f);
+            Label(panel, team, 28, .037f, .883f, .97f, .985f, TextAnchor.MiddleLeft, color, title: true);
+            float step = .832f / Mathf.Max(1, picks.Count);
+            for (int i = 0; i < picks.Count; i++)
+            {
+                var pick = picks[i];
+                bool movable = !pick.IsPlayer && eligible.Contains(pick.Seat.Id, StringComparer.OrdinalIgnoreCase);
+                float top = .866f - i * step;
+                float bottom = top - Mathf.Min(step * .84f, .155f);
+                var row = Rect(panel, pick.Seat.Id, .025f, bottom, .975f, top);
+                StarTheme.PanelImage(row, pick.IsPlayer ? Gold : Edge, 8);
+                if (movable) AttachButton(row, () => moveSeat(pick.Seat.Id));
+                Color ink = pick.IsPlayer ? Background : TextColor;
+                Label(row, SeatCaption(pick), 21, .02f, 0, .395f, 1, TextAnchor.MiddleLeft, ink);
+                Label(row, pick.Hero.Name, 23, .42f, 0, .83f, 1, TextAnchor.MiddleLeft, ink);
+                Label(row, pick.IsPlayer ? "玩家" : movable ? "可换" : "AI", 17, .82f, 0, .98f, 1,
+                    TextAnchor.MiddleRight, pick.IsPlayer ? Background : movable ? Primary : Muted);
+            }
+        }
+
+        static string SeatCaption(MatchSeatPick pick)
+        {
+            string lane = pick.Seat.Route?.ToLowerInvariant() switch
+            {
+                "top" => "上路", "mid" => "中路", "bottom" => "下路", "jungle" => "野区",
+                _ => pick.Seat.Route ?? pick.Seat.Id
+            };
+            string role = pick.Role?.ToLowerInvariant() switch
+            {
+                "fighter" => "战士", "mage" => "法师", "marksman" => "射手", "tank" => "坦克",
+                "assassin" => "刺客", "support" => "辅助", "jungle" => "打野", _ => pick.Role
+            };
+            return string.IsNullOrEmpty(role) ? lane : lane + " · " + role;
+        }
+
+        internal void Loading(string text, float percent)
+        {
+            SetScreen(loading);
+            loadText.text = text;
+            SetFill(loadFill, percent);
+        }
+
+        internal bool MinimapDragging => mapInput.Dragging;
+        internal void TrackCamera(Camera gameCamera, TrainingWorld world) => mapViewport.Track(gameCamera, world);
+
+        internal void StartBattle(MatchSession session, TrainingWorld world, Action<Vector2, bool> focus, Action<Vector2> move)
+        {
+            ReleaseMap();
+            match = session;
+            SetScreen(hud);
+            Marks.gameObject.SetActive(true);
+            notices.Clear();
+            Clear(feed);
+            foreach (var item in skills.Concat(items))
+            {
+                item.Icon = null;
+                item.Art.enabled = false;
+                item.Art.texture = null;
+            }
+            portraitFile = null;
+            portrait.enabled = false;
+            portraitPlanet.sprite = StarTheme.Planet(session.Player.Hero.Id);
+            refreshTime = 0;
+            var projection = new MatchMapProjection(world.MinimapMin, world.MinimapMax, world.CameraMapMin,
+                world.CameraMapMax, world.CameraRight, world.CameraUp);
+            mapInput.Configure(projection, focus, move);
+            markers.Configure(session, projection);
+            mapViewport.Configure(projection);
+
+            mapTarget = new RenderTexture(384, 384, 16, RenderTextureFormat.ARGB32)
+            {
+                name = "Cached terrain minimap",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var cameraObject = new GameObject("Minimap overhead camera", typeof(Camera));
+            cameraObject.transform.SetParent(world.Root, false);
+            mapCamera = cameraObject.GetComponent<Camera>();
+            mapCamera.orthographic = true;
+            mapCamera.cullingMask = TrainingWorld.TerrainMask;
+            mapCamera.clearFlags = CameraClearFlags.SolidColor;
+            mapCamera.backgroundColor = minimapMaterial ? Color.clear : Background;
+            mapCamera.targetTexture = mapTarget;
+            mapCamera.useOcclusionCulling = false;
+            Vector2 origin = projection.Center * .01f;
+            float halfSpan = projection.Diameter * .005f;
+            Bounds bounds = world.CollisionBounds;
+            float clearance = Mathf.Max(30f, halfSpan);
+            cameraObject.transform.SetPositionAndRotation(new Vector3(origin.x, bounds.max.y + clearance, origin.y),
+                Quaternion.LookRotation(Vector3.down, new Vector3(projection.Up.x, 0, projection.Up.y)));
+            mapCamera.orthographicSize = halfSpan;
+            mapCamera.aspect = 1;
+            mapCamera.nearClipPlane = .1f;
+            mapCamera.farClipPlane = bounds.size.y + 2 * clearance;
+            mapCamera.enabled = false;
+            mapCamera.Render();
+            minimap.texture = mapTarget;
+            Tick(true);
+        }
+
+        internal void CollectEvents()
+        {
+            if (match == null) return;
+            bool changed = false;
+            foreach (var death in match.Battle.DeathEvents)
+            {
+                if (death.Victim.Kind != BattleUnitKind.Hero) continue;
+                var killer = death.Killer;
+                while (killer?.Owner != null) killer = killer.Owner;
+                notices.Insert(0, new KillNotice
+                {
+                    Killer = killer,
+                    Victim = death.Victim,
+                    Expires = Time.unscaledTime + FeedSeconds
+                });
+                if (notices.Count > FeedRows) notices.RemoveAt(FeedRows);
+                changed = true;
+            }
+            if (changed) DrawFeed();
+        }
+
+        void DrawFeed()
+        {
+            Clear(feed);
+            for (int i = 0; i < notices.Count; i++)
+            {
+                var notice = notices[i];
+                var capsule = Fixed(feed, "Kill notice", 1, 1, 338, 43, -187, -52 - 50 * i);
+                StarTheme.PanelImage(capsule, radius: 21);
+                StarTheme.Star(Fixed(capsule, "Kill star", .5f, .5f, 26, 26));
+                if (notice.Killer == null)
+                {
+                    Label(capsule, notice.Victim.Name, 19, .075f, 0, .426f, 1, TextAnchor.MiddleRight, NoticeColor(notice.Victim));
+                    Label(capsule, "阵亡", 19, .574f, 0, .925f, 1, TextAnchor.MiddleLeft, Muted);
+                }
+                else
+                {
+                    Label(capsule, notice.Killer.Name, 19, .075f, 0, .426f, 1, TextAnchor.MiddleRight, NoticeColor(notice.Killer));
+                    Label(capsule, notice.Victim.Name, 19, .574f, 0, .925f, 1, TextAnchor.MiddleLeft, NoticeColor(notice.Victim));
+                }
+            }
+        }
+
+        Color NoticeColor(BattleActor actor) => actor.Team < 0 ? Muted : actor.Team == match.Player.Team ? Primary : Enemy;
+
+        internal void Tick(bool immediate = false)
+        {
+            if (match == null || !immediate && Time.unscaledTime < refreshTime) return;
+            refreshTime = Time.unscaledTime + .1f;
+            var player = match.Player;
+            var actor = player.Actor;
+            allies.text = match.Kills(player.Team).ToString();
+            enemies.text = match.Kills(1 - player.Team).ToString();
+            clock.text = MatchTime(match.TimeSeconds);
+            identity.text = player.Hero.Name;
+            level.text = player.Level.ToString();
+            portraitFallback.text = player.Hero.Name.Substring(0,
+                player.Hero.Name.Length > 1 && char.IsHighSurrogate(player.Hero.Name[0]) ? 2 : 1);
+            portraitFallback.enabled = !portrait.enabled;
+            float maximumMana = actor.Stat("maxMana");
+            healthText.text = $"{actor.Health:0} / {actor.MaxHealth:0}";
+            float total = Mathf.Max(1f, actor.MaxHealth);
+            float health = Mathf.Clamp01(actor.Health / total);
+            float shield = Mathf.Clamp01(actor.Shield / total);
+            SetFill(healthFill, health);
+            float shieldStart = Mathf.Min(health, 1f - shield);
+            SetFill(shieldFill, shieldStart + shield, shieldStart);
+            manaBar.gameObject.SetActive(maximumMana > 0);
+            manaText.text = maximumMana > 0 ? $"{actor.Mana:0} / {maximumMana:0}" : "";
+            if (maximumMana > 0) SetFill(manaFill, actor.Mana / maximumMana);
+            goldText.text = player.Inventory.Gold.ToString();
+            status.text = actor.Alive ? "" : $"复活 {player.RespawnSeconds:0.0} 秒";
+            string image = player.Skin?.PortraitPath ?? player.Hero.PortraitPath;
+            if (portraitFile != image)
+            {
+                portraitFile = image;
+                _ = ApplyTexture(portrait, image, () => portraitFile);
+            }
+            for (int i = 0; i < skills.Length; i++)
+            {
+                string key = SkillSlots[i];
+                var skill = actor.Skill(key);
+                int rank = actor.SkillRank(key);
+                float cost = skill?.CostAt(rank) ?? 0;
+                skills[i].Cost.enabled = cost > 0;
+                skills[i].Cost.text = cost > 0 ? cost.ToString("0.##", CultureInfo.InvariantCulture) : "";
+                DrawSlot(skills[i], key, skill?.IconPath, actor.Cooldown(key), skill?.CooldownAt(rank) ?? 0,
+                    skill != null && actor.Alive);
+                upgrades[i].gameObject.SetActive(skill != null && player.SkillPoints > 0);
+            }
+            auxiliarySkills.Refresh(actor);
+            for (int i = 0; i < items.Length; i++)
+            {
+                var item = player.Inventory.Slots[i]?.Item;
+                float cooldown = actor.ItemCooldown(i + 1);
+                DrawSlot(items[i], item == null ? "" : ShortName(item.Name), item?.Active?.IconPath, cooldown,
+                    item?.Active?.CooldownAt(1) ?? 0, item != null);
+            }
+            if (notices.RemoveAll(notice => Time.unscaledTime >= notice.Expires) > 0) DrawFeed();
+            markers.SetVerticesDirty();
+            if (mapCamera && mapTarget && !mapTarget.IsCreated()) mapCamera.Render();
+            if (ScoreOpen && Time.unscaledTime >= scoreTime)
+            {
+                scoreTime = Time.unscaledTime + .5f;
+                DrawScore(scoreRows, match, false);
+            }
+        }
+
+        static string ShortName(string name)
+        {
+            int first = name.Length > 1 && char.IsSurrogatePair(name, 0) ? 2 : 1;
+            if (name.Length <= first) return name;
+            int second = first + (name.Length > first + 1 && char.IsSurrogatePair(name, first) ? 2 : 1);
+            return name.Substring(0, second);
+        }
+
+        void DrawSlot(Slot slot, string name, string icon, float remaining, float period, bool available)
+        {
+            slot.Name.text = name;
+            if (slot.Icon != icon)
+            {
+                slot.Icon = icon;
+                _ = ApplyTexture(slot.Art, icon, () => slot.Icon);
+            }
+            slot.Name.enabled = !slot.Art.enabled && remaining <= 0;
+            if (slot.Shortcut) slot.Shortcut.enabled = !slot.Name.enabled;
+            slot.Time.text = remaining > 0 ? (remaining >= 1 ? Mathf.CeilToInt(remaining).ToString() : remaining.ToString("0.0")) : "";
+            slot.Shade.enabled = remaining > 0;
+            slot.Shade.fillAmount = Mathf.Clamp01(remaining / Mathf.Max(.001f, period));
+            if (slot.Glow) slot.Glow.enabled = available && remaining <= 0;
+            if (slot.Empty) slot.Empty.enabled = !available;
+            if (slot.Empty) slot.Frame.color = available ? Color.white : new Color(1, 1, 1, .26f);
+        }
+
+        internal void ShowScore(bool show)
+        {
+            if (score.gameObject.activeSelf == show) return;
+            score.gameObject.SetActive(show);
+            if (show && match != null)
+            {
+                DrawScore(scoreRows, match, false);
+                scoreTime = Time.unscaledTime + .5f;
+            }
+        }
+
+        internal void OpenMenu()
+        {
+            ShowScore(false);
+            escape.gameObject.SetActive(true);
+            confirmation.gameObject.SetActive(false);
+        }
+
+        internal void CloseMenu()
+        {
+            if (confirmation.gameObject.activeSelf) confirmation.gameObject.SetActive(false);
+            else escape.gameObject.SetActive(false);
+        }
+
+        void OpenConfirmation() => confirmation.gameObject.SetActive(true);
+
+        internal void ShowResult(MatchSession session, Action back)
+        {
+            match = null;
+            ReleaseMap();
+            SetScreen(draft);
+            IsResult = true;
+            Clear(draft);
+            StarTheme.PaintBackground(draft);
+            var panel = Box(draft, "Final results", .106f, .151f, .894f, .957f);
+            DrawScore(panel, session, true);
+            Button(draft, "回大厅", .422f, .04f, .578f, .126f, back, Gold, Background, 28);
+        }
+
+        void DrawScore(RectTransform panel, MatchSession session, bool final)
+        {
+            Clear(panel);
+            StarTheme.Corners(panel);
+            string heading = !final ? "计分板" : session.Result == BattleResult.Draw ? "平局" :
+                session.WinningTeam == session.Player.Team ? "胜利" : "失败";
+            Label(panel, heading, 39, .024f, .9f, .45f, .988f, TextAnchor.MiddleLeft,
+                final && session.Result != BattleResult.Draw && session.WinningTeam != session.Player.Team ? Enemy : TitleColor, title: true);
+            Label(panel, session.Map.Name + "  ·  " + MatchTime(session.TimeSeconds), 21,
+                .48f, .9f, .977f, .988f, TextAnchor.MiddleRight, Muted);
+            DrawScoreTeam(panel, session, session.Player.Team, .481f, .885f, "我方", Primary);
+            DrawScoreTeam(panel, session, 1 - session.Player.Team, .028f, .465f, "敌方", Enemy);
+        }
+
+        void DrawScoreTeam(RectTransform parent, MatchSession session, int team, float bottom, float top,
+            string name, Color color)
+        {
+            var box = Rect(parent, name, .025f, bottom, .975f, top);
+            Label(box, name + "  " + session.Kills(team), 24, 0, .86f, .19f, 1, TextAnchor.MiddleLeft, color, title: true);
+            Label(box, "等级", 16, .204f, .86f, .278f, 1, TextAnchor.MiddleCenter, Muted);
+            Label(box, "K/D/A", 16, .282f, .86f, .389f, 1, TextAnchor.MiddleCenter, Muted);
+            Label(box, "装备", 16, .409f, .86f, .74f, 1, TextAnchor.MiddleLeft, Muted);
+            Label(box, "金币", 16, .76f, .86f, .873f, 1, TextAnchor.MiddleCenter, Muted);
+            Label(box, "输出", 16, .879f, .86f, .999f, 1, TextAnchor.MiddleCenter, Muted);
+            var roster = session.Roster.Where(p => p.Team == team).ToArray();
+            float row = .846f / Mathf.Max(1, roster.Length);
+            for (int i = 0; i < roster.Length; i++)
+            {
+                var p = roster[i];
+                float y = .852f - i * row;
+                var item = Rect(box, p.Hero.Name, 0, y - row * .91f, 1, y);
+                StarTheme.PanelImage(item, p == session.Player ? new Color32(67, 68, 105, 201) : Edge, 6);
+                Label(item, p.Hero.Name, 19, .008f, 0, .197f, 1, TextAnchor.MiddleLeft);
+                Label(item, p.Level.ToString(), 18, .204f, 0, .278f, 1, TextAnchor.MiddleCenter);
+                Label(item, $"{p.Kills}/{p.Deaths}/{p.Assists}", 18, .282f, 0, .389f, 1, TextAnchor.MiddleCenter);
+                string equipment = string.Join("  /  ", p.Inventory.Slots.Where(slot => slot != null).Select(slot => slot.Item.Name));
+                Label(item, equipment.Length == 0 ? "–" : equipment, 16, .409f, 0, .745f, 1, TextAnchor.MiddleLeft, Muted);
+                Label(item, $"{p.GoldEarned:0}", 18, .76f, 0, .873f, 1, TextAnchor.MiddleCenter, Gold);
+                Label(item, $"{p.DamageDealt:0}", 18, .879f, 0, .999f, 1, TextAnchor.MiddleCenter);
+            }
+        }
+
+        static string MatchTime(float seconds) => $"{(int)seconds / 60:00}:{(int)seconds % 60:00}";
+
+        void SetScreen(RectTransform screen)
+        {
+            root.gameObject.SetActive(true);
+            draft.gameObject.SetActive(screen == draft);
+            loading.gameObject.SetActive(screen == loading);
+            hud.gameObject.SetActive(screen == hud);
+            Marks.gameObject.SetActive(false);
+            score.gameObject.SetActive(false);
+            escape.gameObject.SetActive(false);
+            IsResult = false;
+        }
+
+        internal void Hide()
+        {
+            ReleaseMap();
+            draft.gameObject.SetActive(false);
+            root.gameObject.SetActive(false);
+            IsResult = false;
+            match = null;
+        }
+
+        void ReleaseMap()
+        {
+            minimap.texture = null;
+            mapInput.Configure(default, null, null);
+            markers.Configure(null, default);
+            mapViewport.Configure(default);
+            if (mapCamera) Object.Destroy(mapCamera.gameObject);
+            if (mapTarget)
+            {
+                mapTarget.Release();
+                Object.Destroy(mapTarget);
+            }
+            mapCamera = null;
+            mapTarget = null;
+        }
+
+        async Task ApplyTexture(RawImage target, string path, Func<string> current)
+        {
+            target.enabled = false;
+            target.texture = null;
+            if (string.IsNullOrEmpty(path)) return;
+            if (!textures.TryGetValue(path, out var task)) textures[path] = task = ReadTexture(path);
+            var texture = await task;
+            if (!disposed && target && texture && current() == path)
+            {
+                target.texture = texture;
+                float width = Mathf.Min(1f, texture.height / (float)texture.width);
+                float height = Mathf.Min(1f, texture.width / (float)texture.height);
+                target.uvRect = new Rect((1f - width) * .5f, (1f - height) * .5f, width, height);
+                target.enabled = true;
+            }
+        }
+
+        async Task<Texture2D> ReadTexture(string path)
+        {
+            try
+            {
+                byte[] bytes = await Task.Run(() => File.ReadAllBytes(path));
+                if (disposed) return null;
+                var texture = new Texture2D(2, 2);
+                if (ImageConversion.LoadImage(texture, bytes, true)) return texture;
+                Object.Destroy(texture);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is UnityException)
+            {
+                Debug.LogWarning("[StarPlan] 无法显示对局中的包内图像。");
+            }
+            return null;
+        }
+
+        RectTransform Box(RectTransform parent, string name, float x1, float y1, float x2, float y2)
+        {
+            var outer = Rect(parent, name, x1, y1, x2, y2);
+            StarTheme.PanelImage(outer);
+            var inner = Rect(outer, "Panel", 0, 0, 1, 1);
+            StarTheme.Corners(outer);
+            return inner;
+        }
+
+        Image Bar(RectTransform bar, Color color, out Image shield, out Text caption, Sprite gradient = null)
+        {
+            StarTheme.PanelImage(bar, new Color32(7, 10, 28, 215), 8);
+            bar.gameObject.AddComponent<Mask>();
+            var interior = Rect(bar, "Resource fill area", 0, 0, 1, 1);
+            interior.offsetMin = Vector2.one;
+            interior.offsetMax = -Vector2.one;
+            var fill = Rect(interior, "Resource fill", 0, 0, 1, 1, gradient ? Color.white : color).GetComponent<Image>();
+            fill.sprite = gradient;
+            shield = gradient ? Rect(interior, "Shield fill", 0, 0, 1, 1, TextColor).GetComponent<Image>() : null;
+            caption = Label(bar, "", 16, 0, 0, 1, 1, TextAnchor.MiddleCenter);
+            var outline = caption.gameObject.AddComponent<Outline>();
+            outline.effectColor = Background;
+            outline.effectDistance = new Vector2(1, -1);
+            return fill;
+        }
+
+        static void SetFill(Image image, float end, float start = 0)
+        {
+            image.rectTransform.anchorMin = new Vector2(Mathf.Clamp01(start), 0);
+            image.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(end), 1);
+            image.enabled = end > start;
+        }
+
+        Slot MakeSlot(RectTransform tile, string name, bool skill)
+        {
+            var well = Rect(tile, "Slot art", .10f, .10f, .90f, .90f);
+            if (skill) StarTheme.RoundMask(well);
+            else StarTheme.PanelImage(well, Background, 6);
+            var backdrop = Rect(well, "Slot background", 0, 0, 1, 1, new Color32(14, 17, 42, 224)).GetComponent<Image>();
+            if (skill) backdrop.sprite = StarTheme.Disk;
+            var art = Rect(well, "Icon", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
+            art.raycastTarget = art.enabled = false;
+            var label = Label(well, name, skill ? 22 : 16, 0, 0, 1, 1, TextAnchor.MiddleCenter,
+                skill ? TitleColor : TextColor, title: skill);
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var shade = Rect(well, "Cooldown sweep", 0, 0, 1, 1, new Color32(7, 10, 28, 212)).GetComponent<Image>();
+            shade.sprite = skill ? StarTheme.Disk : StarTheme.RoundFill(6);
+            shade.type = Image.Type.Filled;
+            shade.fillMethod = Image.FillMethod.Radial360;
+            shade.fillOrigin = (int)Image.Origin360.Top;
+            shade.enabled = false;
+            var frame = StarTheme.Image(Rect(tile, "Slot frame", 0, 0, 1, 1), skill ? "skill_ring" : "item_frame");
+            Image glow = null;
+            MatchEmptyItemFrame empty = null;
+            if (skill)
+            {
+                glow = StarTheme.Image(Rect(tile, "Skill ready glow", -.075f, -.075f, 1.075f, 1.075f), "skill_ring",
+                    new Color(Gold.r, Gold.g, Gold.b, .73f));
+                StarTheme.Pulse(glow, .19f);
+            }
+            else
+            {
+                empty = Rect(tile, "Empty item outline", .077f, .077f, .923f, .923f).gameObject.AddComponent<MatchEmptyItemFrame>();
+                empty.raycastTarget = false;
+            }
+            var time = Label(tile, "", skill ? 20 : 16, 0, 0, 1, 1, TextAnchor.MiddleCenter);
+            var outline = time.gameObject.AddComponent<Outline>();
+            outline.effectColor = Background;
+            Text shortcut = null;
+            if (skill)
+            {
+                shortcut = Label(tile, name, 13, .30f, .12f, .70f, .34f, TextAnchor.MiddleCenter, TitleColor, title: true);
+                shortcut.gameObject.AddComponent<Outline>().effectColor = Background;
+                shortcut.enabled = false;
+            }
+            return new Slot { Art = art, Name = label, Shade = shade, Time = time,
+                Glow = glow, Frame = frame, Empty = empty, Shortcut = shortcut };
+        }
+
+        Button Button(RectTransform parent, string text, float x1, float y1, float x2, float y2,
+            Action click, Color color, Color foreground, int size = 24)
+        {
+            var hit = Rect(parent, text, x1, y1, x2, y2);
+            return PaintButton(hit, text, click, color, foreground, size, 14);
+        }
+
+        Button PaintButton(RectTransform hit, string text, Action click, Color color, Color foreground, int size, int radius)
+        {
+            var fill = StarTheme.PanelImage(hit, color, radius);
+            if (color == Gold)
+            {
+                fill.sprite = StarTheme.GoldGradient(radius);
+                fill.color = Color.white;
+            }
+            Label(hit, text, size, .025f, 0, .975f, 1, TextAnchor.MiddleCenter, foreground);
+            return AttachButton(hit, click);
+        }
+
+        static Button AttachButton(RectTransform box, Action click)
+        {
+            var button = box.gameObject.AddComponent<Button>();
+            button.targetGraphic = box.GetComponent<Image>();
+            button.targetGraphic.raycastTarget = true;
+            button.onClick.AddListener(() => click());
+            return button;
+        }
+
+        Text Label(RectTransform parent, string text, int size, float x1, float y1, float x2, float y2,
+            TextAnchor anchor, Color? color = null, bool title = false)
+        {
+            var label = Rect(parent, "Text", x1, y1, x2, y2).gameObject.AddComponent<Text>();
+            label.font = title ? StarTheme.TitleFont ?? font : font;
+            label.fontSize = size;
+            label.text = text;
+            label.alignment = anchor;
+            label.color = color ?? (title ? TitleColor : TextColor);
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.supportRichText = false;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        static RectTransform Fixed(RectTransform parent, string name, float x, float y, float width, float height,
+            float offsetX = 0, float offsetY = 0)
+        {
+            var box = Rect(parent, name, x, y, x, y);
+            box.sizeDelta = new Vector2(width, height);
+            box.anchoredPosition = new Vector2(offsetX, offsetY);
+            return box;
+        }
+
+        static RectTransform Rect(RectTransform parent, string name, float x1, float y1, float x2, float y2, Color? color = null)
+        {
+            var box = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+            box.SetParent(parent, false);
+            box.anchorMin = new Vector2(x1, y1);
+            box.anchorMax = new Vector2(x2, y2);
+            box.offsetMin = box.offsetMax = Vector2.zero;
+            if (color.HasValue)
+            {
+                var image = box.gameObject.AddComponent<Image>();
+                image.color = color.Value;
+                image.raycastTarget = false;
+            }
+            return box;
+        }
+
+        static void Clear(RectTransform root)
+        {
+            for (int i = root.childCount - 1; i >= 0; i--)
+            {
+                var child = root.GetChild(i).gameObject;
+                child.SetActive(false);
+                Object.Destroy(child);
+            }
+        }
+
+        static Sprite Gradient(Color left, Color right)
+        {
+            const int width = 64;
+            var texture = new Texture2D(width, 2, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var pixels = new Color[width * 2];
+            for (int x = 0; x < width; x++) pixels[x] = pixels[x + width] = Color.Lerp(left, right, x / (width - 1f));
+            texture.SetPixels(pixels);
+            texture.Apply(false, true);
+            return Sprite.Create(texture, new Rect(0, 0, width, 2), new Vector2(.5f, .5f));
+        }
+
+        public void Dispose()
+        {
+            disposed = true;
+            auxiliarySkills.Dispose();
+            ReleaseMap();
+            foreach (var task in textures.Values)
+                if (task.Status == TaskStatus.RanToCompletion && task.Result) Object.Destroy(task.Result);
+            Object.Destroy(healthGradient.texture);
+            Object.Destroy(healthGradient);
+            if (minimapMaterial) Object.Destroy(minimapMaterial);
+        }
+    }
+
+    internal readonly struct MatchMapProjection
+    {
+        readonly Vector2 min, max;
+        readonly Vector2 orderMin, orderMax;
+        internal Vector2 Center { get; }
+        internal float Diameter { get; }
+        internal Vector2 Right { get; }
+        internal Vector2 Up { get; }
+
+        internal MatchMapProjection(Vector2 min, Vector2 max, Vector2 orderMin, Vector2 orderMax, Vector2 right, Vector2 up)
+        {
+            this.min = min;
+            this.max = max;
+            this.orderMin = orderMin;
+            this.orderMax = orderMax;
+            Right = right;
+            Up = up;
+            Center = (min + max) * .5f;
+            float diagonal = (max - min).magnitude;
+            Diameter = diagonal > 0 ? diagonal : 1f;
+        }
+
+        internal Vector2 MapUv(Vector2 world)
+        {
+            Vector2 displacement = (world - Center) / Diameter;
+            return new Vector2(Vector2.Dot(displacement, Right), Vector2.Dot(displacement, Up)) + Vector2.one * .5f;
+        }
+
+        Vector2 WorldOffset(Vector2 offset) => Center + (Right * offset.x + Up * offset.y) * Diameter;
+
+        internal bool TryWorld(Vector2 uv, out Vector2 world)
+        {
+            world = WorldOffset(uv - Vector2.one * .5f);
+            return OnDisk(uv) && Contains(world);
+        }
+
+        internal bool Contains(Vector2 point) =>
+            point.x >= orderMin.x && point.x <= orderMax.x && point.y >= orderMin.y && point.y <= orderMax.y;
+
+        internal bool OnDisk(Vector2 uv) => Diameter > 0 && (uv - Vector2.one * .5f).sqrMagnitude <= .2500001f;
+
+        internal Vector2 CameraPoint(Vector2 uv)
+        {
+            Vector2 world = WorldOffset(Vector2.ClampMagnitude(uv - Vector2.one * .5f, .5f));
+            return new Vector2(Mathf.Clamp(world.x, min.x, max.x), Mathf.Clamp(world.y, min.y, max.y));
+        }
+    }
+
+    internal sealed class MatchMapPointer : MonoBehaviour, IPointerDownHandler, IPointerUpHandler,
+        IPointerClickHandler, IInitializePotentialDragHandler, IBeginDragHandler, IDragHandler,
+        IEndDragHandler, ICanvasRaycastFilter
+    {
+        MatchMapProjection projection;
+        Action<Vector2, bool> focus;
+        Action<Vector2> move;
+        int? heldPointer;
+        internal bool Dragging { get; private set; }
+
+        internal void Configure(MatchMapProjection projection, Action<Vector2, bool> focus, Action<Vector2> move)
+        {
+            this.projection = projection;
+            this.focus = focus; this.move = move;
+            ClearDrag();
+        }
+
+        public bool IsRaycastLocationValid(Vector2 screenPoint, Camera eventCamera) =>
+            TryUv(screenPoint, eventCamera, out var uv) && projection.OnDisk(uv);
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (eventData.button == PointerEventData.InputButton.Left &&
+                IsRaycastLocationValid(eventData.position, eventData.pressEventCamera))
+                heldPointer = eventData.pointerId;
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            if (eventData.pointerId == heldPointer) ClearDrag();
+        }
+
+        public void OnInitializePotentialDrag(PointerEventData eventData)
+        {
+            if (eventData.button == PointerEventData.InputButton.Left) eventData.useDragThreshold = false;
+        }
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            if (eventData.pointerId != heldPointer) return;
+            Dragging = true;
+            MoveCamera(eventData);
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (Dragging && eventData.pointerId == heldPointer) MoveCamera(eventData);
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (eventData.pointerId == heldPointer) ClearDrag();
+        }
+
+        void OnDisable() => ClearDrag();
+
+        void ClearDrag()
+        {
+            heldPointer = null;
+            Dragging = false;
+        }
+
+        void MoveCamera(PointerEventData eventData)
+        {
+            if (TryUv(eventData.position, eventData.pressEventCamera, out var uv))
+                focus?.Invoke(projection.CameraPoint(uv), true);
+        }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (!TryUv(eventData.position, eventData.pressEventCamera, out var uv)) return;
+            if (eventData.button == PointerEventData.InputButton.Right && projection.TryWorld(uv, out var at)) move?.Invoke(at);
+            if (eventData.button == PointerEventData.InputButton.Left && projection.OnDisk(uv))
+                focus?.Invoke(projection.CameraPoint(uv), false);
+        }
+
+        bool TryUv(Vector2 screenPoint, Camera eventCamera, out Vector2 uv)
+        {
+            uv = default;
+            var box = (RectTransform)transform;
+            Rect rect = box.rect;
+            if (rect.width <= 0 || rect.height <= 0 ||
+                !RectTransformUtility.ScreenPointToLocalPointInRectangle(box, screenPoint, eventCamera, out var point)) return false;
+            uv = new Vector2((point.x - rect.xMin) / rect.width, (point.y - rect.yMin) / rect.height);
+            return true;
+        }
+    }
+
+    internal sealed class MatchMapMarkers : MaskableGraphic
+    {
+        MatchSession session;
+        MatchMapProjection projection;
+
+        internal void Configure(MatchSession value, MatchMapProjection projection)
+        {
+            session = value;
+            this.projection = projection;
+            SetVerticesDirty();
+        }
+
+        protected override void OnPopulateMesh(VertexHelper mesh)
+        {
+            mesh.Clear();
+            if (session == null) return;
+            Rect rect = rectTransform.rect;
+            int team = session.Player.Team;
+            foreach (var actor in session.Battle.Actors)
+            {
+                if (!actor.Alive || !projection.Contains(actor.Position) || !session.IsVisible(team, actor)) continue;
+                Vector2 at = projection.MapUv(actor.Position);
+                var point = new Vector2(rect.xMin + rect.width * at.x, rect.yMin + rect.height * at.y);
+                Color32 color = actor.Kind == BattleUnitKind.Monster ? StarTheme.Gold :
+                    actor.Team == team ? StarTheme.Blue : StarTheme.Red;
+                bool square = actor.Kind == BattleUnitKind.Tower || actor.Kind == BattleUnitKind.Crystal;
+                float radius = actor.Kind == BattleUnitKind.Hero || square ? 4.5f : 2.65f;
+                int sides = square ? 4 : 10;
+                int first = mesh.currentVertCount;
+                mesh.AddVert(point, color, Vector2.zero);
+                for (int i = 0; i < sides; i++)
+                {
+                    float angle = Mathf.PI * 2 * i / sides + (square ? Mathf.PI / 4 : 0);
+                    mesh.AddVert(point + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius, color, Vector2.zero);
+                    mesh.AddTriangle(first, first + 1 + i, first + 1 + (i + 1) % sides);
+                }
+            }
+        }
+    }
+
+    internal sealed class MatchEmptyItemFrame : MaskableGraphic
+    {
+        protected override void OnPopulateMesh(VertexHelper mesh)
+        {
+            mesh.Clear();
+            Rect rect = rectTransform.rect;
+            const float dash = 4f, gap = 3f;
+            for (float x = rect.xMin + gap; x < rect.xMax - gap; x += dash + gap)
+            {
+                float end = Mathf.Min(x + dash, rect.xMax - gap);
+                Dash(mesh, x, rect.yMin, end, rect.yMin + 1);
+                Dash(mesh, x, rect.yMax - 1, end, rect.yMax);
+            }
+            for (float y = rect.yMin + gap; y < rect.yMax - gap; y += dash + gap)
+            {
+                float end = Mathf.Min(y + dash, rect.yMax - gap);
+                Dash(mesh, rect.xMin, y, rect.xMin + 1, end);
+                Dash(mesh, rect.xMax - 1, y, rect.xMax, end);
+            }
+        }
+
+        static void Dash(VertexHelper mesh, float x0, float y0, float x1, float y1)
+        {
+            var color = new Color32(243, 217, 139, 121);
+            int first = mesh.currentVertCount;
+            mesh.AddVert(new Vector2(x0, y0), color, Vector2.zero);
+            mesh.AddVert(new Vector2(x1, y0), color, Vector2.zero);
+            mesh.AddVert(new Vector2(x1, y1), color, Vector2.zero);
+            mesh.AddVert(new Vector2(x0, y1), color, Vector2.zero);
+            mesh.AddTriangle(first, first + 1, first + 2);
+            mesh.AddTriangle(first, first + 2, first + 3);
+        }
+    }
+}

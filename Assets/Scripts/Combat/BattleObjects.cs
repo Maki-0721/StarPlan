@@ -1,0 +1,94 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace StarPlan
+{
+    public sealed class BattleProjectile
+    {
+        public int Id { get; internal set; }
+        public BattleActor Owner { get; internal set; }
+        public Vector2 Position { get; internal set; }
+        public Vector2 Direction { get; internal set; }
+        public float Width { get; internal set; }
+        internal BattleRun Run;
+        internal BattleActor Homing;
+        internal BattleTarget Target;
+        internal BattleUnitType UnitTypes;
+        internal float Speed, Remaining;
+        internal bool Pierce;
+        internal IReadOnlyList<string> OnHit;
+        internal readonly HashSet<int> Hit = new HashSet<int>();
+    }
+
+    public sealed class BattleArea
+    {
+        public int Id { get; internal set; }
+        public BattleActor Owner { get; internal set; }
+        public Vector2 Position { get; internal set; }
+        public Vector2 Direction { get; internal set; }
+        public float Radius { get; internal set; }
+        public float Length { get; internal set; }
+        public float Width { get; internal set; }
+        public string Shape { get; internal set; }
+        internal BattleRun Run;
+        internal BattleTarget Target;
+        internal BattleUnitType UnitTypes;
+        internal long Ends, NextPulse, Interval;
+        internal bool Follow;
+        internal IReadOnlyList<string> OnEnter, OnExit, Inside;
+        internal readonly HashSet<int> Occupants = new HashSet<int>();
+    }
+
+    public enum BattleFeedbackKind { Physical, Magic, True, Heal }
+
+    public sealed class BattleHealthFeedback
+    {
+        public BattleActor Source { get; }
+        public BattleActor Recipient { get; }
+        public BattleFeedbackKind Kind { get; }
+        public float Amount { get; }
+        public Vector2 Position { get; }
+
+        internal BattleHealthFeedback(BattleActor source, BattleActor recipient, BattleFeedbackKind kind,
+            float amount, Vector2 position)
+        {
+            Source = source;
+            Recipient = recipient;
+            Kind = kind;
+            Amount = amount;
+            Position = position;
+        }
+    }
+
+    public sealed class BattleDeathEvent
+    {
+        public BattleActor Victim { get; }
+        public BattleActor Killer { get; }
+
+        internal BattleDeathEvent(BattleActor victim, BattleActor killer)
+        {
+            Victim = victim;
+            Killer = killer;
+        }
+    }
+
+    public sealed class BattlePlayEvent
+    {
+        public BattleActor Actor { get; }
+        public BattleActor Target { get; }
+        public Vector2 Position { get; }
+        public string Anim { get; }
+        public string Vfx { get; }
+        public string Sound { get; }
+
+        internal BattlePlayEvent(BattleActor actor, BattleActor target, Vector2 position, string anim, string vfx, string sound)
+        {
+            Actor = actor;
+            Target = target;
+            Position = position;
+            Anim = anim;
+            Vfx = vfx;
+            Sound = sound;
+        }
+    }
+}

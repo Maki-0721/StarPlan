@@ -1,0 +1,26 @@
+[Info]
+id = cube_melee
+name = 近战方块
+kind = minion
+model = cube
+
+[Stats]
+maxHealth = 135
+physicalAttack = 17
+moveSpeed = 320
+attackSpeed = 0.8
+
+[Range]
+sight = 475
+attack = 115
+
+[AI]
+mode = aggressive
+
+[Reward]
+gold = 12
+exp = 22
+
+[Growth]
+maxHealth = 7
+physicalAttack = 1

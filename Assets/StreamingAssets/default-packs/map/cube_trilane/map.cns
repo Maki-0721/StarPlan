@@ -1,0 +1,152 @@
+[Info]
+format = 1
+id = cube_trilane
+name = 三路方块场
+tags = triLane
+
+[Spawn]
+teamA = -2650, 0
+teamB = 2650, 0
+
+[Crystal]
+teamA = -2890, 0
+teamB = 2890, 0
+health = 2400
+unit = prism
+
+[Position]
+top = fighter, tank
+mid = mage, assassin
+bottom = marksman, support
+
+[Seat]
+top = top
+mid = mid
+bottom = bottom
+
+[Rules]
+startGold = 180
+goldPerSecond = 2
+maxLevel = 10
+respawn = 4 + level * 1.5
+expTable = 170, 380, 620, 900, 1220, 1580, 1980, 2420, 2900
+heroKillGold = 90
+heroKillExp = 120
+heroSight = 1600
+assistWindow = 8
+laneExperienceRange = 850
+fountainHealPercent = 9
+fountainManaPercent = 12
+
+[Lane top]
+path = -2690, 0; -2250, 1250; -1500, 1640; 0, 1640; 1500, 1640; 2250, 1250; 2690, 0
+
+[Lane mid]
+path = -2690, 0; -1500, 0; 0, 0; 1500, 0; 2690, 0
+
+[Lane bottom]
+path = -2690, 0; -2250, -1250; -1500, -1640; 0, -1640; 1500, -1640; 2250, -1250; 2690, 0
+
+[Wave]
+lanes = top, mid, bottom
+units = cube_melee, cube_melee, cube_ranged
+first = 12
+interval = 19
+
+[Tower teamA_top]
+unit = cube_tower
+team = teamA
+position = -1450, 1430
+
+[Tower teamA_mid]
+unit = cube_tower
+team = teamA
+position = -1440, 190
+
+[Tower teamA_bottom]
+unit = cube_tower
+team = teamA
+position = -1450, -1430
+
+[Tower teamB_top]
+unit = cube_tower
+team = teamB
+position = 1450, 1430
+
+[Tower teamB_mid]
+unit = cube_tower
+team = teamB
+position = 1440, -190
+
+[Tower teamB_bottom]
+unit = cube_tower
+team = teamB
+position = 1450, -1430
+
+[Camp north]
+monsters = shard_keeper
+position = 0, 805
+firstSpawn = 8
+respawn = 22
+
+[Camp south]
+monsters = shard_keeper, shard_keeper
+position = 0, -805
+positions = -110, -805; 110, -805
+firstSpawn = 14
+respawn = 32
+
+[Shop]
+radius = 620
+
+[Camera]
+min = -3140, -2140
+max = 3140, 2140
+
+[Light]
+preset = day
+
+[Box Ground]
+center = 0, -45, 0
+size = 6600, 90, 4700
+walkable = true
+
+[Box NorthLaneWallWest]
+center = -1050, 120, 880
+size = 865, 240, 130
+walkable = false
+
+[Box NorthLaneWallEast]
+center = 1050, 120, 880
+size = 865, 240, 130
+walkable = false
+
+[Box SouthLaneWallWest]
+center = -1050, 120, -880
+size = 865, 240, 130
+walkable = false
+
+[Box SouthLaneWallEast]
+center = 1050, 120, -880
+size = 865, 240, 130
+walkable = false
+
+[Box NorthBoundary]
+center = 0, 115, 2280
+size = 6600, 230, 140
+walkable = false
+
+[Box SouthBoundary]
+center = 0, 115, -2280
+size = 6600, 230, 140
+walkable = false
+
+[Box WestBoundary]
+center = -3240, 115, 0
+size = 120, 230, 4460
+walkable = false
+
+[Box EastBoundary]
+center = 3240, 115, 0
+size = 120, 230, 4460
+walkable = false

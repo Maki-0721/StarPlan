@@ -1,0 +1,10 @@
+[Info]
+id = prism
+name = 棱晶
+kind = crystal
+model = cube
+
+[Stats]
+maxHealth = 2400
+physicalAttack = 0
+moveSpeed = 0
