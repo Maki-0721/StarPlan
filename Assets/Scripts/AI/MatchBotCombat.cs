@@ -24,6 +24,7 @@ namespace StarPlan
                 foreach (var candidate in profile.Combos)
                 {
                     if (!Condition(candidate.Trigger, player, target)) continue;
+                    if (candidate.FlankStatus != null && !PlanFlank(match, actor, target, candidate)) continue;
                     combo = candidate;
                     comboEnemy = target;
                     nextComboStep = 0;
@@ -37,7 +38,8 @@ namespace StarPlan
             if (canReact && allowSkills && Roll(100 - settings.Mistake))
             {
                 foreach (string slot in CastPriority)
-                    if (QueueSkill(match, player, slot, target, false)) return;
+                    if (!profile.FlankOpeners.Contains(slot) &&
+                        QueueSkill(match, player, slot, target, false)) return;
                 for (int slot = 1; slot <= BattleActor.EquipmentSlots; slot++)
                     if (QueueItem(match, player, slot, target)) return;
             }
@@ -82,9 +84,25 @@ namespace StarPlan
 
             while (nextComboStep < combo.Steps.Count)
             {
-                string action = combo.Steps[nextComboStep++];
+                string action = combo.Steps[nextComboStep];
+                if (action == "flank")
+                {
+                    var strike = actor.Skill(combo.Steps[nextComboStep + 1]);
+                    if (strike == null || !actor.HasStatus(combo.FlankStatus) || UnsafeTower(match, actor, actor.Position)) break;
+                    if (FlankInRange(match, actor, comboEnemy, strike.Range))
+                    {
+                        nextComboStep++;
+                        continue;
+                    }
+                    if (!FlankRoute(match, actor, comboEnemy, strike.Range, flankSide, out var goal, out _)) break;
+                    Travel(match, actor, goal);
+                    return true;
+                }
+
                 bool queued = action == "attack" ? QueueAttack(match, player, comboEnemy) :
                     QueueSkill(match, player, action, comboEnemy, true);
+                if (!queued && nextComboStep == 0 && combo.FlankStatus != null) break;
+                nextComboStep++;
                 if (queued) return true;
             }
             Clear();
@@ -96,6 +114,68 @@ namespace StarPlan
                 comboEnemy = null;
                 nextThink = Delayed(now, Mathf.Max(BattleSession.TickSeconds, settings.Reaction));
             }
+        }
+
+        bool PlanFlank(MatchSession match, BattleActor actor, BattleActor target, HeroAiCombo candidate)
+        {
+            string openerSlot = candidate.Steps[0], strikeSlot = candidate.Steps[2];
+            var opener = actor.Skill(openerSlot);
+            var strike = actor.Skill(strikeSlot);
+            int openerRank = actor.SkillRank(openerSlot), strikeRank = actor.SkillRank(strikeSlot);
+            if (actor.Cooldown(openerSlot) > 0 || actor.Cooldown(strikeSlot) > 0 ||
+                !CanBegin(actor, opener, openerRank) || !CanBegin(actor, strike, strikeRank) ||
+                strike.Range <= 0 || actor.Mana < Mathf.Max(0, opener.CostAt(openerRank)) + Mathf.Max(0, strike.CostAt(strikeRank)) ||
+                !Fits(actor, target, strike.Target, strike.UnitTypes) || FlankInRange(match, actor, target, strike.Range)) return false;
+
+            var offset = actor.Position - target.Position;
+            float preferred = Vector2.Dot(Tangent(target.Facing), offset) >= 0 ? 1 : -1;
+            float budget = actor.Stat("moveSpeed") * candidate.FlankSeconds;
+            if (FlankRoute(match, actor, target, strike.Range, preferred, out _, out float distance) && distance <= budget)
+                flankSide = preferred;
+            else if (FlankRoute(match, actor, target, strike.Range, -preferred, out _, out distance) && distance <= budget)
+                flankSide = -preferred;
+            else return false;
+            return true;
+        }
+
+        bool FlankRoute(MatchSession match, BattleActor actor, BattleActor target, float range, float side,
+            out Vector2 goal, out float distance)
+        {
+            Vector2 face = target.Facing;
+            Vector2 tangent = Tangent(face) * side;
+            float radius = range * .72f;
+            Vector2 rear = target.Position + (tangent * .5f - face * .866f) * radius;
+            Vector2 offset = actor.Position - target.Position;
+            bool goAround = Vector2.Dot(face, offset.normalized) > .15f;
+            goal = goAround ? target.Position + tangent * radius : rear;
+            distance = Vector2.Distance(actor.Position, goal) + Vector2.Distance(goal, rear);
+            return SafeRoute(actor.Position, goal) && (!goAround || SafeRoute(goal, rear)) &&
+                ClearPurpose(match, rear, target.Position);
+
+            bool SafeRoute(Vector2 from, Vector2 to) => !UnsafeTower(match, actor, to) &&
+                !UnsafeTower(match, actor, (from + to) * .5f) && ClearPurpose(match, from, to);
+        }
+
+        // Match the rear-hit test used by combat effects when considering a cast.
+        static bool FlankInRange(MatchSession match, BattleActor actor, BattleActor target, float range) =>
+            Vector2.Dot(target.Facing, (actor.Position - target.Position).normalized) < -.5f &&
+            InReach(actor.Position, target.Position, range) && ClearPurpose(match, actor.Position, target.Position);
+
+        static Vector2 Tangent(Vector2 facing) => new Vector2(-facing.y, facing.x);
+
+        static bool SupportNeeded(MatchSession match, BattleActor caster, BattleSkill skill, HeroAiSupport support)
+        {
+            if (skill.Target != BattleTarget.Self || skill.Radius <= 0) return false;
+            int injured = 0;
+            foreach (var ally in match.Battle.Actors)
+            {
+                if (ally == caster || !ally.Alive || ally.Kind != BattleUnitKind.Hero || ally.Team != caster.Team ||
+                    ally.Health >= ally.MaxHealth || !InReach(caster.Position, ally.Position, skill.Radius)) continue;
+                float health = HealthPercent(ally);
+                if (health <= support.UrgentPercent || health <= support.HealthPercent && ++injured >= support.MinInjured)
+                    return true;
+            }
+            return false;
         }
 
         bool QueueAttack(MatchSession match, MatchPlayer player, BattleActor target)
@@ -118,6 +198,7 @@ namespace StarPlan
             var actor = player.Actor;
             var skill = actor.Skill(slot);
             if (actor.Cooldown(slot) > 0 || !CanBegin(actor, skill, actor.SkillRank(slot))) return false;
+            if (profile.Support?.Slot == slot && !SupportNeeded(match, actor, skill, profile.Support)) return false;
             var target = SkillTarget(match, actor, skill, enemy, locked);
             if (target == null || !Condition(skill.Condition, player, target)) return false;
             Hold(match, actor);

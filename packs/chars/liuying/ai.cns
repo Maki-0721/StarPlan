@@ -30,5 +30,7 @@ trigger = distance <= 390 && target.healthPercent <= 22 && cooldownR <= 0
 use = R
 
 [Combo Ambush]
-trigger = distance <= 603 && cooldownQ <= 0
-use = Q, E, attack, W
+trigger = distance <= 470 && cooldownW <= 0 && cooldownE <= 0
+use = W, flank, E
+flankStatus = invisible
+flankSeconds = 1.8

@@ -25,9 +25,11 @@ order = Q, E, W, Q, Q, R, Q, W, Q, W, R, W, W, E, E, R, E, E
 [Build]
 items = cube_health, cube_passive, cube_combined
 
-[Combo Rally]
-trigger = distance <= 555 && self.healthPercent <= 54 && cooldownR <= 0
-use = R, E, attack
+[Support]
+slot = R
+healthPercent = 75
+minInjured = 2
+urgentPercent = 40
 
 [Combo Screen]
 trigger = distance <= 640 && cooldownE <= 0

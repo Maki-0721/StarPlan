@@ -26,6 +26,7 @@ namespace StarPlan
         HeroAiCombo combo;
         int nextComboStep, nextBuildItem, nextRank;
         long nextThink, nextShop, nextPlan, reactAt, comboUntil;
+        float flankSide;
         bool farm, push, support, objective;
 
         public MatchBot(MatchDifficulty difficulty, System.Random random = null)
@@ -88,6 +89,8 @@ namespace StarPlan
                 Travel(match, actor, FriendlyCover(match, actor));
                 return;
             }
+
+            if (profile.Support != null && QueueSkill(match, player, profile.Support.Slot, actor, false)) return;
 
             var opponent = nearby ?? (support ? FindOpponent(match, actor, profile.HelpRange ?? radius * 2, false) : null);
             if (opponent != null)
