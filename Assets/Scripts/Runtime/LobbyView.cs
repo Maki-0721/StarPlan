@@ -164,7 +164,7 @@ namespace StarPlan
             pickZip = ControlButton(NewControl("pickZip", LayoutAnchor.BottomLeft, 44.2f, 3.7f, 6.4f, 6.4f, Panel),
                 "选 ZIP", 22, Body, chooseZip);
             results = NewControl("results", LayoutAnchor.BottomLeft, 51.5f, 3.7f, 27.8f, 6.4f);
-            ControlButton(results, summary, 22, Body, ToggleResults, transparent: true);
+            ControlButton(results, summary, 22, Body, ToggleResults, transparent: true, sound: null);
             launch = NewControl("startButton", LayoutAnchor.BottomRight, 2.6f, 2.8f, 16.2f, 8.2f, Primary, radius: 43);
             launch.Fill.sprite = StarTheme.GoldGradient(43);
             var glow = Node(launch.Root, "Launch halo", -.037f, -.13f, 1.037f, 1.13f);
@@ -173,7 +173,7 @@ namespace StarPlan
             launchGlow.sprite = StarTheme.GoldGlow(43);
             launchGlow.type = Image.Type.Sliced;
             launchGlow.raycastTarget = false;
-            start = ControlButton(launch, "启程", 36, Background, enter);
+            start = ControlButton(launch, "启程", 36, Background, enter, sound: "ui_confirm");
             launch.Label.font = StarTheme.TitleFont;
             launch.Label.alignment = TextAnchor.MiddleCenter;
             var launchStar = StarTheme.Square(Node(launch.Root, "Launch star", .157f, .275f, .305f, .725f));
@@ -183,16 +183,17 @@ namespace StarPlan
             drawerOutside = Node(root, "Close results outside", 0, 0, 1, 1);
             var outside = drawerOutside.gameObject.AddComponent<Image>();
             outside.color = Color.clear;
-            Button(drawerOutside, outside, () => CloseResults(), transparent: true);
+            Button(drawerOutside, outside, () => CloseResults(), transparent: true, sound: null);
             drawer = Node(root, "Read results drawer", .515f, .46f, .793f, .876f);
             Surface(drawer, StarTheme.SolidPanel, Border).raycastTarget = true;
             var close = Node(drawer, "Close results", .874f, .025f, .97f, .135f);
-            Button(close, Surface(close, Panel, Border), () => CloseResults());
+            Button(close, Surface(close, Panel, Border), () => CloseResults(), sound: null);
             Label(close, "×", 25, Body, TextAnchor.MiddleCenter);
             Label(drawer, "读取结果", 23, Body, TextAnchor.MiddleLeft, .04f, 0, .96f, .14f);
             logScroll = Scroll(drawer, "Diagnostics", .04f, .14f, .96f, .96f);
             logRows = logScroll.content;
-            SetResultsOpen(false);
+            drawer.gameObject.SetActive(false);
+            drawerOutside.gameObject.SetActive(false);
             readControl.Root.SetAsLastSibling();
             ApplyLayout(null);
             SetBusy(false);
@@ -272,7 +273,7 @@ namespace StarPlan
 
         void SetResultsOpen(bool open)
         {
-            drawer.gameObject.SetActive(open);
+            UiSound.SetPanel(drawer, open);
             drawerOutside.gameObject.SetActive(open);
         }
 
@@ -463,7 +464,8 @@ namespace StarPlan
             {
                 if (currentRole.Length > 0 && !hero.Roles.Contains(currentRole, StringComparer.OrdinalIgnoreCase)) continue;
                 bool selected = !randomPick && hero == selectedHero;
-                var card = ListCard(characters, hero.Name, 87, selected, () => { if (!randomPick) selectHero?.Invoke(hero); });
+                var card = ListCard(characters, hero.Name, 87, selected, () => { if (!randomPick) selectHero?.Invoke(hero); },
+                    selected ? "ui_click" : "ui_confirm");
                 if (randomPick) card.GetComponent<Button>().interactable = false;
                 var tile = Square(Node(card, "Planet portrait", .021f, .094f, .188f, .906f));
                 new HeroPortraitBadge(tile, 29, "Pack image").Set(portraits, hero, null);
@@ -556,7 +558,7 @@ namespace StarPlan
             card.gameObject.AddComponent<UiLayoutElement>().preferredWidth = 83;
             var clickArea = card.gameObject.AddComponent<Image>();
             clickArea.color = Color.clear;
-            Button(card, clickArea, () => selectSkin?.Invoke(skin));
+            Button(card, clickArea, () => selectSkin?.Invoke(skin), sound: selected ? "ui_click" : "ui_confirm");
             var bead = Square(Node(card, "Skin star", .10f, .025f, .90f, .725f));
             if (selected) StarTheme.Image(bead, "skill_ring");
             var tile = Node(bead, "Skin thumbnail", .109f, .109f, .891f, .891f);
@@ -571,13 +573,14 @@ namespace StarPlan
 
         static string RoleCaption(HeroPack hero) => string.Join("  /  ", hero.Roles.Select(StarTheme.Role));
 
-        RectTransform ListCard(RectTransform parent, string name, float height, bool selected, Action click)
+        RectTransform ListCard(RectTransform parent, string name, float height, bool selected, Action click,
+            string sound = "ui_click")
         {
             var card = Node(parent, name, 0, 0, 1, 1);
             card.gameObject.AddComponent<UiLayoutElement>().preferredHeight = height;
             var fill = Surface(card, selected ? new Color32(62, 48, 59, 195) :
                 new Color32(17, 19, 52, 169), selected ? Gold : Border);
-            Button(card, fill, click);
+            Button(card, fill, click, sound: sound);
             return card;
         }
 
@@ -696,25 +699,24 @@ namespace StarPlan
             image.raycastTarget = false;
             return image;
         }
-        Button ControlButton(Control element, string text, int size, Color tint, Action click, bool transparent = false)
+        Button ControlButton(Control element, string text, int size, Color tint, Action click, bool transparent = false,
+            string sound = "ui_click")
         {
             element.Label = Label(element.Root, text, size, tint, TextAnchor.MiddleCenter, .03f, 0, .97f, 1);
             element.Label.verticalOverflow = VerticalWrapMode.Overflow;
-            return Button(element.Root, element.Fill, click, transparent);
+            return Button(element.Root, element.Fill, click, transparent, sound);
         }
 
-        static Button Button(RectTransform node, Graphic target, Action click, bool transparent = false)
+        static Button Button(RectTransform node, Graphic target, Action click, bool transparent = false,
+            string sound = "ui_click")
         {
-            var button = node.gameObject.AddComponent<Button>();
-            button.targetGraphic = target;
-            target.raycastTarget = true;
+            var button = UiSound.AddButton(node, target, click, sound);
             var colors = button.colors;
             colors.highlightedColor = transparent ? Color.white : new Color(.91f, .95f, 1);
             colors.pressedColor = new Color(.81f, .88f, .98f);
             colors.selectedColor = Color.white;
             colors.disabledColor = Color.white;
             button.colors = colors;
-            button.onClick.AddListener(() => click());
             return button;
         }
 

@@ -228,10 +228,14 @@ namespace StarPlan
             BattleTarget? target = Text(entry, "target") == null ? (BattleTarget?)null : EnumValue(entry, "target", BattleTarget.Enemy);
             var effect = new BattleEffect(entry.Name, entry.Document.File, entry.Section.Line, order, type, trigger.Kind,
                 trigger.Condition, Number(entry, "chance", 100), Number(entry, "delay", 0), Number(entry, "repeat", 0),
-                target, UnitTypes(entry, "unitType"), ReadOnly(fields), ReadOnly(expressions), ReadOnly(references));
+                target, UnitTypes(entry, "unitType"), ReadOnly(fields), ReadOnly(expressions), ReadOnly(references))
+            {
+                VisualAssetRoot = assetRoot,
+                SoundVolume = SoundNumber(entry, "soundVolume", true, warn),
+                SoundPitch = SoundNumber(entry, "soundPitch", false, warn)
+            };
             if (effect.HasVisual)
             {
-                effect.VisualAssetRoot = assetRoot;
                 var color = entry.Get("vfxColor");
                 if (!string.IsNullOrWhiteSpace(color.Value))
                 {
@@ -245,6 +249,17 @@ namespace StarPlan
                 effect.VisualProp = ReadVisualAsset(entry, "prop", modelPath, PropModels, warn);
             }
             return effect;
+        }
+
+        static float SoundNumber(NamedSection entry, string key, bool volume, Action<CnsDocument, int, string> warn)
+        {
+            var field = entry.Get(key);
+            if (string.IsNullOrWhiteSpace(field.Value)) return 1f;
+            if (float.TryParse(field.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) &&
+                !float.IsNaN(value) && !float.IsInfinity(value) && (volume ? value >= 0 && value <= 1 : value > 0))
+                return value;
+            warn?.Invoke(entry.Document, field.Line, key + (volume ? " 须为 0–1 的数字，已使用 1" : " 须为正数，已使用 1"));
+            return 1f;
         }
 
         static string ReadVisualOption(NamedSection entry, string key, string[] choices, Action<CnsDocument, int, string> warn)

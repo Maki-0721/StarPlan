@@ -11,7 +11,7 @@ namespace StarPlan
         public bool fullscreen;
         public int quality = 2;
         public int frameLimit = 60;
-        public float master = 1, effects = 1, music = 1;
+        public float master = 1, effects = 1, music = 1, ui = 1;
         public bool damageNumbers = true;
         public bool edgePan = true;
         public float cameraSpeed = 1;
@@ -26,6 +26,7 @@ namespace StarPlan
             master = Gain(master);
             effects = Gain(effects);
             music = Gain(music);
+            ui = Gain(ui);
             cameraSpeed = float.IsNaN(cameraSpeed) ? 1 : Mathf.Clamp(cameraSpeed, .4f, 2);
         }
 
@@ -41,6 +42,7 @@ namespace StarPlan
         internal static DesktopSettings Copy() => current.Copy();
         internal static float EffectVolume => current.effects;
         internal static float MusicVolume => current.music;
+        internal static float UiVolume => current.ui;
         internal static bool EdgePanEnabled => current.edgePan;
         internal static float CameraMoveSpeed => current.cameraSpeed;
 
@@ -98,7 +100,7 @@ namespace StarPlan
                 QualitySettings.SetQualityLevel(quality, true);
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = settings.frameLimit;
-            AudioListener.volume = settings.master;
+            StarMasterOutput.SetVolume(settings.master);
             BattleReadouts.DamageNumbersEnabled = settings.damageNumbers;
             if (settings.width > 0)
             {

@@ -28,6 +28,8 @@ namespace StarPlan
         static readonly Color Mana = new Color32(111, 170, 254, 255);
         const int FeedRows = 4;
         const float FeedSeconds = 5f;
+        const float AnnouncementSeconds = 2.5f;
+        static readonly int DoubleKillTicks = Mathf.RoundToInt(5 / BattleSession.TickSeconds);
         static readonly string[] SkillSlots = { "Q", "W", "E", "R" };
         static readonly string[] Difficulties = { "简单", "普通", "困难" };
 
@@ -48,7 +50,10 @@ namespace StarPlan
 
         readonly Canvas canvas;
         readonly RectTransform root, draft, loading, hud, score, scoreRows, escape, confirmation, manaBar, feed;
+        readonly RectTransform countdown, announcement;
         readonly Text loadText, allies, enemies, clock, identity, level, healthText, manaText, goldText, status;
+        readonly Text countdownText, announcementTitle, announcementDetail;
+        readonly MatchCountdownMotion countdownMotion;
         readonly Image loadFill, healthFill, shieldFill, manaFill;
         readonly RawImage minimap;
         readonly HeroPortraits portraits;
@@ -63,13 +68,18 @@ namespace StarPlan
         readonly Sprite healthGradient;
         readonly Material minimapMaterial;
         readonly List<KillNotice> notices = new List<KillNotice>(FeedRows);
+        readonly Queue<(string Title, string Detail, int Team)> announcements = new Queue<(string, string, int)>();
+        readonly Dictionary<BattleActor, (long Tick, int Count)> killStreaks = new Dictionary<BattleActor, (long, int)>();
         readonly Dictionary<string, Task<Texture2D>> textures = new Dictionary<string, Task<Texture2D>>(StringComparer.Ordinal);
         Camera mapCamera;
         RenderTexture mapTarget;
         MatchSession match;
         float refreshTime;
         float scoreTime;
-        bool disposed;
+        float announcementUntil;
+        int countdownValue = -1;
+        long lastEventTick = -1;
+        bool firstBlood, disposed;
 
         internal RectTransform Marks { get; }
         internal RectTransform ShopRoot { get; }
@@ -116,6 +126,28 @@ namespace StarPlan
             StarTheme.Star(Fixed(top, "Score star", .5f, .68f, 32, 32));
             clock = Label(top, "", 17, .37f, .09f, .63f, .43f, TextAnchor.MiddleCenter, Muted);
             feed = Rect(hud, "Kill feed", 1, 1, 1, 1);
+
+            announcement = Fixed(hud, "Match announcement", .5f, 1, 454, 90, 0, -148);
+            StarTheme.PanelImage(announcement, radius: 28);
+            StarTheme.Star(Fixed(announcement, "Announcement star", .095f, .5f, 28, 28));
+            StarTheme.Star(Fixed(announcement, "Announcement star", .905f, .5f, 28, 28));
+            announcementTitle = Label(announcement, "", 35, .15f, .44f, .85f, .94f, TextAnchor.MiddleCenter, title: true);
+            announcementDetail = Label(announcement, "", 17, .16f, .095f, .84f, .42f, TextAnchor.MiddleCenter, Muted);
+
+            countdown = Fixed(hud, "Match countdown", .5f, .5f, 460, 265);
+            StarTheme.Image(Fixed(countdown, "Star light", .5f, .5f, 288, 288), "star_gold",
+                new Color(1f, .71f, .22f, .26f));
+            StarTheme.Star(Fixed(countdown, "Left sparkle", .5f, .5f, 36, 36, -109, 47));
+            StarTheme.Star(Fixed(countdown, "Right sparkle", .5f, .5f, 25, 25, 115, -41));
+            countdownText = Label(countdown, "", 176, 0, 0, 1, 1, TextAnchor.MiddleCenter,
+                new Color32(255, 220, 125, 255), title: true);
+            var glow = countdownText.gameObject.AddComponent<Outline>();
+            glow.effectColor = new Color(1f, .56f, .09f, .52f);
+            glow.effectDistance = new Vector2(4, 4);
+            var edge = countdownText.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(.24f, .09f, .03f, .91f);
+            edge.effectDistance = new Vector2(1.5f, 1.5f);
+            countdownMotion = countdown.gameObject.AddComponent<MatchCountdownMotion>();
 
             var deck = Box(hud, "Skills and equipment", .241f, .028f, .779f, .153f);
             auxiliarySkills = new SkillBadges(Fixed(deck, "Passive and basic attack", .214f, 1.28f, 0, 0), 41, false);
@@ -181,12 +213,13 @@ namespace StarPlan
             escape = Rect(root, "Match menu", 0, 0, 1, 1, Overlay);
             var menu = Box(escape, "Escape panel", .371f, .302f, .629f, .698f);
             Label(menu, "对局菜单", 36, .05f, .71f, .95f, .94f, TextAnchor.MiddleCenter, title: true);
-            Button(menu, "继续", .1f, .425f, .9f, .64f, closeMenu, Gold, Background);
-            Button(menu, "投降", .1f, .14f, .9f, .355f, OpenConfirmation, Edge, Enemy);
+            Button(menu, "继续", .1f, .425f, .9f, .64f, closeMenu, Gold, Background, sound: null);
+            Button(menu, "投降", .1f, .14f, .9f, .355f, OpenConfirmation, Edge, Enemy, sound: null);
             confirmation = Rect(escape, "Confirm surrender", 0, 0, 1, 1, Overlay);
             var confirm = Box(confirmation, "Surrender confirmation", .347f, .35f, .653f, .65f);
             Label(confirm, "确认投降？本队将判负。", 30, .06f, .50f, .94f, .91f, TextAnchor.MiddleCenter, title: true);
-            Button(confirm, "取消", .07f, .15f, .48f, .454f, () => confirmation.gameObject.SetActive(false), Edge, TextColor);
+            Button(confirm, "取消", .07f, .15f, .48f, .454f,
+                () => UiSound.SetPanel(confirmation, false), Edge, TextColor, sound: null);
             Button(confirm, "确认投降", .52f, .15f, .93f, .454f, surrender, Gold, Background);
             Hide();
         }
@@ -214,7 +247,7 @@ namespace StarPlan
                     () => setDifficulty(option), current ? Gold : Panel, current ? Background : TextColor);
             }
             Button(draft, "回大厅", .085f, .067f, .205f, .15f, back, Panel, TextColor);
-            Button(draft, "进入", .77f, .067f, .915f, .15f, enter, Gold, Background, 30);
+            Button(draft, "进入", .77f, .067f, .915f, .15f, enter, Gold, Background, 30, "ui_confirm");
         }
 
         void DrawSeats(IReadOnlyList<MatchSeatPick> picks, float x, string team, Color color,
@@ -231,7 +264,7 @@ namespace StarPlan
                 float bottom = top - Mathf.Min(step * .84f, .155f);
                 var row = Rect(panel, pick.Seat.Id, .025f, bottom, .975f, top);
                 StarTheme.PanelImage(row, pick.IsPlayer ? Gold : Edge, 8);
-                if (movable) AttachButton(row, () => moveSeat(pick.Seat.Id));
+                if (movable) AttachButton(row, () => moveSeat(pick.Seat.Id), "ui_confirm");
                 Color ink = pick.IsPlayer ? Background : TextColor;
                 Label(row, SeatCaption(pick), 21, .02f, 0, .323f, 1, TextAnchor.MiddleLeft, ink);
                 var image = StarTheme.Square(Rect(row, "Seat portrait", .345f, .075f, .428f, .925f));
@@ -275,6 +308,9 @@ namespace StarPlan
             Marks.gameObject.SetActive(true);
             notices.Clear();
             Clear(feed);
+            killStreaks.Clear();
+            lastEventTick = -1;
+            firstBlood = false;
             foreach (var item in skills.Concat(items))
             {
                 item.Icon = null;
@@ -322,23 +358,96 @@ namespace StarPlan
 
         internal void CollectEvents()
         {
-            if (match == null) return;
+            if (match == null || lastEventTick == match.Battle.Tick) return;
+            lastEventTick = match.Battle.Tick;
+            if (match.Battle.DeathEvents.Count == 0) return;
             bool changed = false;
+            int heroDeaths = 0;
             foreach (var death in match.Battle.DeathEvents)
             {
-                if (death.Victim.Kind != BattleUnitKind.Hero) continue;
-                var killer = death.Killer;
+                var victim = death.Victim;
+                if (victim.Kind == BattleUnitKind.Tower)
+                {
+                    announcements.Enqueue(("摧毁防御塔", TeamName(victim.Team) + " · " + victim.Name, 1 - victim.Team));
+                    continue;
+                }
+                if (victim.Kind != BattleUnitKind.Hero) continue;
+                BattleActor killer = death.Killer;
                 while (killer?.Owner != null) killer = killer.Owner;
+                if (match.Roster.Any(player => player.Actor == victim))
+                {
+                    heroDeaths |= 1 << victim.Team;
+                    RecordHeroKill(death.Killer, victim.Team);
+                }
                 notices.Insert(0, new KillNotice
                 {
                     Killer = killer,
-                    Victim = death.Victim,
+                    Victim = victim,
                     Expires = Time.unscaledTime + FeedSeconds
                 });
                 if (notices.Count > FeedRows) notices.RemoveAt(FeedRows);
                 changed = true;
             }
+            for (int team = 0; team < 2; team++)
+            {
+                if ((heroDeaths & (1 << team)) != 0 && !match.Roster.Any(player => player.Team == team && player.Actor.Alive))
+                    announcements.Enqueue(("团灭", TeamName(team) + "英雄全部阵亡", 1 - team));
+            }
             if (changed) DrawFeed();
+            AdvanceAnnouncement();
+        }
+
+        void RecordHeroKill(BattleActor source, int victimTeam)
+        {
+            while (source != null && !match.Roster.Any(player => player.Actor == source)) source = source.Owner;
+            if (source == null || source.Team == victimTeam) return;
+            if (!firstBlood)
+            {
+                firstBlood = true;
+                announcements.Enqueue(("第一滴血", source.Name, source.Team));
+            }
+            int count = killStreaks.TryGetValue(source, out var streak) && lastEventTick - streak.Tick <= DoubleKillTicks
+                ? streak.Count + 1 : 1;
+            killStreaks[source] = (lastEventTick, count);
+            if (count == 2) announcements.Enqueue(("双杀", source.Name, source.Team));
+        }
+
+        string TeamName(int team) => team == match.Player.Team ? "我方" : "敌方";
+
+        void AdvanceAnnouncement()
+        {
+            float now = Time.unscaledTime;
+            if (now < announcementUntil) return;
+            if (announcements.Count == 0)
+            {
+                if (announcement.gameObject.activeSelf) announcement.gameObject.SetActive(false);
+                return;
+            }
+            var next = announcements.Dequeue();
+            announcementTitle.text = next.Title;
+            announcementDetail.text = next.Detail;
+            announcementDetail.color = next.Team == match.Player.Team ? Primary : Enemy;
+            announcement.gameObject.SetActive(true);
+            announcementUntil = now + AnnouncementSeconds;
+            StarAudio.PlayUi("announcement");
+        }
+
+        internal void ShowCountdown(int value)
+        {
+            if (value == countdownValue) return;
+            countdownValue = value;
+            countdownText.fontSize = value == 0 ? 112 : 176;
+            countdownText.text = value == 0 ? "开战" : value.ToString();
+            countdown.SetAsLastSibling();
+            countdown.gameObject.SetActive(true);
+            countdownMotion.Play(value == 0 ? .65f : 1f);
+            StarAudio.PlayUi(value == 0 ? "countdown_start" : "countdown");
+        }
+
+        internal void HideCountdown()
+        {
+            countdownValue = -1;
+            countdown.gameObject.SetActive(false);
         }
 
         void DrawFeed()
@@ -367,7 +476,9 @@ namespace StarPlan
 
         internal void Tick(bool immediate = false)
         {
-            if (match == null || !immediate && Time.unscaledTime < refreshTime) return;
+            if (match == null) return;
+            AdvanceAnnouncement();
+            if (!immediate && Time.unscaledTime < refreshTime) return;
             refreshTime = Time.unscaledTime + .1f;
             var player = match.Player;
             var actor = player.Actor;
@@ -448,7 +559,7 @@ namespace StarPlan
         internal void ShowScore(bool show)
         {
             if (score.gameObject.activeSelf == show) return;
-            score.gameObject.SetActive(show);
+            UiSound.SetPanel(score, show);
             if (show && match != null)
             {
                 DrawScore(scoreRows, match, false);
@@ -459,17 +570,16 @@ namespace StarPlan
         internal void OpenMenu()
         {
             ShowScore(false);
-            escape.gameObject.SetActive(true);
             confirmation.gameObject.SetActive(false);
+            UiSound.SetPanel(escape, true);
         }
 
         internal void CloseMenu()
         {
-            if (confirmation.gameObject.activeSelf) confirmation.gameObject.SetActive(false);
-            else escape.gameObject.SetActive(false);
+            UiSound.SetPanel(confirmation.gameObject.activeSelf ? confirmation : escape, false);
         }
 
-        void OpenConfirmation() => confirmation.gameObject.SetActive(true);
+        void OpenConfirmation() => UiSound.SetPanel(confirmation, true);
 
         internal void ShowResult(MatchSession session, Action back)
         {
@@ -530,6 +640,7 @@ namespace StarPlan
 
         void SetScreen(RectTransform screen)
         {
+            ClearCallouts();
             root.gameObject.SetActive(true);
             draft.gameObject.SetActive(screen == draft);
             loading.gameObject.SetActive(screen == loading);
@@ -542,12 +653,21 @@ namespace StarPlan
 
         internal void Hide()
         {
+            ClearCallouts();
             ReleaseMap();
             draft.gameObject.SetActive(false);
             root.gameObject.SetActive(false);
             IsResult = false;
             match = null;
             portrait.Clear();
+        }
+
+        void ClearCallouts()
+        {
+            HideCountdown();
+            announcements.Clear();
+            announcementUntil = 0;
+            announcement.gameObject.SetActive(false);
         }
 
         void ReleaseMap()
@@ -680,13 +800,14 @@ namespace StarPlan
         }
 
         Button Button(RectTransform parent, string text, float x1, float y1, float x2, float y2,
-            Action click, Color color, Color foreground, int size = 24)
+            Action click, Color color, Color foreground, int size = 24, string sound = "ui_click")
         {
             var hit = Rect(parent, text, x1, y1, x2, y2);
-            return PaintButton(hit, text, click, color, foreground, size, 14);
+            return PaintButton(hit, text, click, color, foreground, size, 14, sound);
         }
 
-        Button PaintButton(RectTransform hit, string text, Action click, Color color, Color foreground, int size, int radius)
+        Button PaintButton(RectTransform hit, string text, Action click, Color color, Color foreground, int size, int radius,
+            string sound = "ui_click")
         {
             var fill = StarTheme.PanelImage(hit, color, radius);
             if (color == Gold)
@@ -695,17 +816,11 @@ namespace StarPlan
                 fill.color = Color.white;
             }
             Label(hit, text, size, .025f, 0, .975f, 1, TextAnchor.MiddleCenter, foreground);
-            return AttachButton(hit, click);
+            return AttachButton(hit, click, sound);
         }
 
-        static Button AttachButton(RectTransform box, Action click)
-        {
-            var button = box.gameObject.AddComponent<Button>();
-            button.targetGraphic = box.GetComponent<Image>();
-            button.targetGraphic.raycastTarget = true;
-            button.onClick.AddListener(() => click());
-            return button;
-        }
+        static Button AttachButton(RectTransform box, Action click, string sound = "ui_click") =>
+            UiSound.AddButton(box, box.GetComponent<Image>(), click, sound);
 
         Text Label(RectTransform parent, string text, int size, float x1, float y1, float x2, float y2,
             TextAnchor anchor, Color? color = null, bool title = false)
@@ -958,6 +1073,39 @@ namespace StarPlan
                     mesh.AddTriangle(first, first + 1 + i, first + 1 + (i + 1) % sides);
                 }
             }
+        }
+    }
+
+    [RequireComponent(typeof(CanvasGroup))]
+    internal sealed class MatchCountdownMotion : MonoBehaviour
+    {
+        CanvasGroup group;
+        float started, duration;
+
+        internal void Play(float seconds)
+        {
+            if (!group)
+            {
+                group = GetComponent<CanvasGroup>();
+                group.blocksRaycasts = false;
+                group.interactable = false;
+            }
+            duration = seconds;
+            started = Time.unscaledTime;
+            Animate(0);
+        }
+
+        void LateUpdate()
+        {
+            if (group) Animate(Mathf.Clamp01((Time.unscaledTime - started) / duration));
+        }
+
+        void Animate(float progress)
+        {
+            float settle = Mathf.SmoothStep(0, 1, Mathf.Clamp01(progress / .24f));
+            float fade = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.67f, .99f, progress));
+            transform.localScale = Vector3.one * Mathf.Lerp(1.26f, 1f, settle);
+            group.alpha = 1f - fade;
         }
     }
 

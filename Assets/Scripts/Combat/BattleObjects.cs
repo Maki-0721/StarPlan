@@ -83,20 +83,28 @@ namespace StarPlan
         public string Anim { get; }
         public string Vfx { get; }
         public string Sound { get; }
+        public string SoundFallback { get; }
+        public float SoundVolume { get; }
+        public float SoundPitch { get; }
+        public string SoundAssetRoot { get; }
         public float Radius { get; }
         public BattleVfxSpec Visual { get; }
         public Vector2 Direction { get; }
         public bool PropOnly { get; }
 
-        internal BattlePlayEvent(BattleActor actor, BattleActor target, Vector2 position, string anim, string vfx, string sound, float radius,
-            BattleVfxSpec visual = null, Vector2 direction = default, bool propOnly = false)
+        internal BattlePlayEvent(BattleActor actor, BattleActor target, Vector2 position, string anim, string vfx,
+            string soundFallback, float radius, BattleVfxSpec visual, Vector2 direction, bool propOnly = false, BattleEffect soundEffect = null)
         {
             Actor = actor;
             Target = target;
             Position = position;
             Anim = anim;
             Vfx = vfx;
-            Sound = sound;
+            Sound = soundEffect?.Sound ?? soundFallback;
+            SoundFallback = soundFallback;
+            SoundVolume = soundEffect?.SoundVolume ?? 1f;
+            SoundPitch = soundEffect?.SoundPitch ?? 1f;
+            SoundAssetRoot = soundEffect?.VisualAssetRoot ?? actor?.PackageRoot;
             Radius = radius;
             Visual = visual;
             Direction = direction;

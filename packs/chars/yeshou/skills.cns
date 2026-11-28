@@ -63,6 +63,9 @@ vfxTime = 0.41
 [Effect Pounce.cast.strike]
 trigger = time >= 0.30 && distance <= 220
 type = damage
+sound = beast_lunge
+soundVolume = 0.89
+soundPitch = 1.00
 amount = 45, 66, 87, 108, 129
 scale = physicalAttack * 0.72
 kind = physical
@@ -101,6 +104,9 @@ time = 2.8
 [Effect Howl.cast.ring]
 trigger = time >= 0
 type = area
+sound = hunt_mark
+soundVolume = 0.86
+soundPitch = 1.02
 shape = circle
 follow = self
 target = self
@@ -129,6 +135,9 @@ anim = skill3
 [Effect Rend.cast.claw]
 trigger = time >= 0.13
 type = damage
+sound = shade_strike
+soundVolume = 0.85
+soundPitch = 0.90
 amount = 30, 45, 60, 75, 90
 scale = physicalAttack * 0.36
 kind = physical
@@ -218,6 +227,9 @@ time = 5.5
 [Effect MoonHunt.cast.wave]
 trigger = time >= 0.12
 type = area
+sound = beast_lunge
+soundVolume = 0.97
+soundPitch = 0.83
 shape = circle
 radius = 288
 time = 0.36

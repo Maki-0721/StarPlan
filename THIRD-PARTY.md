@@ -12,3 +12,13 @@
 - 技能动作沿用上述同一版本和 CC0 授权。新增原片段有 `Roll`、`Interact`、`Pistol_Aim_Up`、`Sprint_Loop`、`Punch_Enter`、`Punch_Jab`、`Punch_Cross`、`Jump_Start`、`Jump_Loop`、`Jump_Land`、`Spell_Simple_Enter`、`Spell_Simple_Idle_Loop`、`Idle_Talking_Loop`、`Crouch_Idle_Loop` 和 `Push_Loop`。组合、倒放和重定时只用于表现，位移仍由各技能控制。 [转换程序](Tools/convert-humanoid-motions.py)
 - 七位英雄、四个技能实体，以及三路方块场的塔、水晶、三种小兵和四种小野怪，由千机录使用 Tripo3D 生成（付费账号）。水晶的四芒星转动由本项目在原模型基础上制作。 [人物包](packs/chars) · [地图单位模型](Assets/StreamingAssets/default-packs/map/cube_trilane/models)
 
+## 声音素材
+
+默认音效与两首音乐均使用 [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)。音效对原片段做了裁切、混音、调音高和淡化，统一为 44.1 kHz 单声道。音乐保留立体声，统一响度为约 −23 LUFS。每个成品的原始文件名、压缩包内成员、下载地址、许可和 SHA-256 均见音频台账。[成品目录](Assets/Resources/Audio) · [音频素材台账](ThirdParty/Audio-Sources.tsv)
+
+- 主菜单和大厅使用 Yoiyami 的 *First Light Particles*。作者版文件 `first_light_particles_1.mp3` 叠化尾首 3.5 秒，制成约 2 分 08 秒的循环。[作者发布页](https://opengameart.org/node/182244)
+- 对局使用 Cleyton Kauffman 的 *Exploration Theme*。采用作者发布的完整无缝循环 `exploration_theme.ogg`，长 2 分 14 秒。[作者发布页](https://opengameart.org/content/exploration-theme)
+- Kenney 的 *50 RPG sound effects* 和 *Interface Sounds* 提供刀刃、金属和交互提示。使用作者在 OpenGameArt 上传的版本，两份压缩包自带 CC0 许可。[50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) · [Interface Sounds](https://opengameart.org/content/interface-sounds)
+- rubberduck 的 *80 CC0 RPG SFX*、*50 CC0 Sci-Fi SFX* 和 *50 CC0 retro / synth SFX* 提供碎石、金属、兽吼、弹道、爆发和合成器提示。[80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) · [50 CC0 Sci-Fi SFX](https://opengameart.org/content/50-cc0-sci-fi-sfx) · [50 CC0 retro / synth SFX](https://opengameart.org/content/50-cc0-retro-synth-sfx)
+- artisticdude 的 *Battle Sound Effects* 提供弓弦和挥击，选用作者提供的 CC0 授权。[作者发布页](https://opengameart.org/content/battle-sound-effects)
+- JaggedStone 的 *Magic Spell SFX* 提供曲调型法术、护盾和治疗声。[作者发布页](https://opengameart.org/content/magic-spell-sfx)

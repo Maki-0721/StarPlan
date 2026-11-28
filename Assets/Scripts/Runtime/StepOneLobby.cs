@@ -91,7 +91,7 @@ namespace StarPlan
                 }
                 configure(new DummySettings(health, armor, resist));
             }, primary: true);
-            openShop = MakeButton(panel, "商店（B）", .567f, .29f, .733f, .62f, shop);
+            openShop = MakeButton(panel, "商店（B）", .567f, .29f, .733f, .62f, shop, sound: null);
             reload = MakeButton(panel, "重新读取（F5）", .765f, .29f, .983f, .62f, reread);
             training.gameObject.SetActive(false);
         }
@@ -180,16 +180,14 @@ namespace StarPlan
         }
 
         Button MakeButton(RectTransform parent, string value, float x1, float y1, float x2, float y2, Action clicked,
-            bool primary = false)
+            bool primary = false, string sound = "ui_click")
         {
             var area = Box(parent, value, x1, y1, x2, y2);
             const int radius = 10;
             var fill = StarTheme.PanelImage(area, primary ? Color.white : StarTheme.SolidPanel, radius);
             if (primary) fill.sprite = StarTheme.GoldGradient(radius);
             fill.raycastTarget = true;
-            var button = area.gameObject.AddComponent<Button>();
-            button.targetGraphic = fill;
-            button.onClick.AddListener(() => clicked());
+            var button = UiSound.AddButton(area, fill, clicked, sound);
             var caption = Label(area, value, 17, TextAnchor.MiddleCenter, .035f, 0, .965f, 1);
             caption.color = primary ? StarTheme.Space : StarTheme.Ink;
             caption.resizeTextForBestFit = true;

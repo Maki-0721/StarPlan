@@ -87,11 +87,11 @@ namespace StarPlan
                         pick.IsPlayer ? skin : null, pick.IsPlayer)).ToArray();
                 match = new MatchSession(map, catalog.Current.Shop, lineup, difficulty,
                     world.MoveActor, nav.Next, world.ClearSight, message => Debug.LogWarning("[StarPlan] " + message), mode: activeMode);
-                trial = new BattleTrial(world, match);
+                trial = new BattleTrial(world, match, sceneAudio, view);
                 matchView.Loading("正在准备兵线和野怪模型", .93f);
                 await trial.PreloadMatchModelsAsync();
-                matchView.Loading("正在预热技能特效", .97f);
-                await trial.PrewarmEffectsAsync();
+                matchView.Loading("正在预热技能和声音", .97f);
+                await Task.WhenAll(trial.PrewarmEffectsAsync(), trial.PrewarmSoundsAsync(catalog.Current.Shop));
                 readouts = new BattleReadouts(matchView.Marks, view, lobby.UiFont, world, trial);
                 orders.Clear();
                 move = Vector2.zero;
@@ -101,6 +101,15 @@ namespace StarPlan
                 matchView.StartBattle(match, world,
                     (point, dragging) => { if (CanIssueCommands()) world.FocusCameraView(point, dragging); },
                     point => { if (CanIssueCommands()) orders.Ground(point); });
+                await sceneAudio.SetMusic(true, map.MusicPath);
+                for (int seconds = 3; seconds > 0; seconds--)
+                {
+                    matchView.ShowCountdown(seconds);
+                    await WaitForCountdown(1);
+                    if (!this) return;
+                }
+                matchView.ShowCountdown(0);
+                _ = HideStartCueAsync(match);
                 Debug.Log($"[StarPlan] Match started, map={map.Id}, seats={lineup.Length}, difficulty={difficulty}");
             }
             catch (Exception error)
@@ -111,6 +120,18 @@ namespace StarPlan
                 ShowProblem(error, error is InvalidDataException ? error.Message : "无法载入对局。");
             }
             finally { if (this) SetWorking(false); }
+        }
+
+        async Task WaitForCountdown(float seconds)
+        {
+            double until = Time.realtimeSinceStartupAsDouble + seconds;
+            while (this && Time.realtimeSinceStartupAsDouble < until) await Task.Yield();
+        }
+
+        async Task HideStartCueAsync(MatchSession started)
+        {
+            await WaitForCountdown(.65f);
+            if (this && match == started) matchView.HideCountdown();
         }
 
         bool CanIssueCommands() => match != null && !working && !matchView.EscapeOpen && !matchView.ScoreOpen && !matchShop.IsOpen;
@@ -189,7 +210,9 @@ namespace StarPlan
             var player = match.Player.Actor;
             match.Battle.QueueMove(player, CanIssueCommands() ? orders.Movement(trial, move, match.NextPath) : Vector2.zero);
             float gold = match.Player.Inventory.Gold;
+            int level = match.Player.Level;
             match.Step();
+            if (match.Player.Level > level) trial.PlayAt("level_up", player);
             matchView.CollectEvents();
             trial.SyncPresentation();
             readouts.Collect();
@@ -210,6 +233,7 @@ namespace StarPlan
         {
             if (match == null || !matchShop.IsOpen) return;
             bool bought = match.TryBuy(match.Player, item.Key, out string reason);
+            if (bought) StarAudio.PlayEffect("purchase");
             matchShop.Refresh();
             matchShop.ShowResult(bought ? "已购入 " + item.Name : reason, !bought);
         }
@@ -247,6 +271,7 @@ namespace StarPlan
 
         void ReturnFromMatch()
         {
+            _ = sceneAudio.SetMusic(false);
             matchView.Hide();
             draft = null;
             lobby.Back();

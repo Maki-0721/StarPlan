@@ -65,6 +65,9 @@ anim = skill1
 [Effect Q.cast.dash]
 trigger = time >= 0.07
 type = dash
+sound = dash
+soundVolume = 0.80
+soundPitch = 0.86
 distance = distance - 70
 speed = 2520
 direction = target
@@ -107,6 +110,9 @@ anim = skill2
 [Effect W.cast.hide]
 trigger = time >= 0.09
 type = addStatus
+sound = shade_step
+soundVolume = 0.73
+soundPitch = 0.99
 target = self
 status = invisible
 time = 2.2
@@ -160,6 +166,9 @@ anim = skill3
 [Effect E.cast.hit]
 trigger = time >= 0.16
 type = damage
+sound = shade_strike
+soundVolume = 0.86
+soundPitch = 1.05
 kind = physical
 amount = 42, 62, 82, 102, 122
 scale = physicalAttack * 0.72
@@ -208,6 +217,9 @@ vfxAttach = chest
 [Effect R.cast.execute]
 trigger = time >= 0.23 && target.healthPercent <= 22
 type = instantKill
+sound = shade_strike
+soundVolume = 0.97
+soundPitch = 0.81
 
 [Effect R.cast.flash]
 trigger = time >= 0.23 && target.healthPercent <= 22

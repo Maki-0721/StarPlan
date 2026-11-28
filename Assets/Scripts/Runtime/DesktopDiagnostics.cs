@@ -203,10 +203,7 @@ namespace StarPlan
         {
             var area = StarTheme.Node(parent, text, left, top, right, bottom);
             var fill = StarTheme.PanelImage(area, primary ? StarTheme.Gold : StarTheme.Panel);
-            fill.raycastTarget = true;
-            var button = area.gameObject.AddComponent<Button>();
-            button.targetGraphic = fill;
-            button.onClick.AddListener(() => callback());
+            UiSound.AddButton(area, fill, callback);
             Label(area, text, 0, 0, 1, 1, 22, false, primary ? StarTheme.Space : StarTheme.Ink)
                 .alignment = TextAnchor.MiddleCenter;
         }

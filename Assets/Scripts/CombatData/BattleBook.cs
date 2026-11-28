@@ -161,6 +161,9 @@ namespace StarPlan
         internal string VisualProp { get; set; }
         internal string VisualAssetRoot { get; set; }
         internal string VisualPropAnim { get; set; }
+        internal string Sound { get; }
+        internal float SoundVolume { get; set; } = 1f;
+        internal float SoundPitch { get; set; } = 1f;
 
         internal BattleEffect(string name, string file, int line, int order, BattleEffectType type, BattleTriggerKind triggerKind,
             BattleExpression condition, float chance, float delay, float repeat, BattleTarget? target, BattleUnitType? unitTypes,
@@ -182,6 +185,7 @@ namespace StarPlan
             this.fields = fields;
             HasVisual = fields.Keys.Any(key => key.StartsWith("vfx", StringComparison.OrdinalIgnoreCase) ||
                 key.StartsWith("prop", StringComparison.OrdinalIgnoreCase));
+            Sound = Text("sound");
             this.expressions = expressions;
             this.references = references;
         }

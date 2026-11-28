@@ -127,6 +127,7 @@ namespace StarPlan
         public MapLightPreset LightPreset { get; }
         public float CameraYaw { get; }
         public float UnitScale { get; }
+        public string MusicPath { get; }
         public string SkyboxPath { get; }
         public string FlowNode { get; }
         public float FlowSpeed { get; }
@@ -141,7 +142,7 @@ namespace StarPlan
             Vector3 teamACrystal, Vector3 teamBCrystal, Vector3 cameraMin, Vector3 cameraMax, float crystalHealth,
             float shopRadius, string scenePath, string collisionPath, IReadOnlyList<MapBox> boxes, string previewPath,
             MapLightPreset lightPreset, MatchMapData match, IReadOnlyList<string> tags,
-            string skyboxPath = null, string flowNode = null, float flowSpeed = 0, float cameraYaw = 0, float unitScale = 1f)
+            string skyboxPath = null, string flowNode = null, float flowSpeed = 0, float cameraYaw = 0, float unitScale = 1f, string musicPath = null)
             : base(id, name, format, file, packageRoot)
         {
             TeamASpawn = teamASpawn;
@@ -157,6 +158,7 @@ namespace StarPlan
             CameraYaw = cameraYaw;
             UnitScale = unitScale;
             SkyboxPath = skyboxPath;
+            MusicPath = musicPath;
             FlowNode = flowNode;
             FlowSpeed = flowSpeed;
             ScenePath = scenePath;

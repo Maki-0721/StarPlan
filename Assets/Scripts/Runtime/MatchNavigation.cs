@@ -8,6 +8,7 @@ namespace StarPlan
     // Uses the recovered navigation search over package geometry and the shared movement collider.
     internal sealed class MatchNavigation
     {
+        const int PathCacheLimit = 4096;
         static readonly Vector2Int[] Directions =
         {
             new Vector2Int(-1, -1), new Vector2Int(0, -1), new Vector2Int(1, -1),
@@ -20,14 +21,20 @@ namespace StarPlan
         readonly float cell;
         readonly int columns, rows;
         readonly bool[] open;
+        readonly Vector2[] points;
         readonly Vector3[] ground;
         readonly int[] state, parent;
         readonly float[] cost;
         readonly byte[] edges;
         readonly bool[] edgesReady;
-        readonly List<KeyValuePair<int, float>> heap = new List<KeyValuePair<int, float>>();
+        readonly int[] neighborOffsets = new int[Directions.Length];
+        readonly float[] edgeLength;
+        readonly int[] islands;
         readonly Dictionary<(int, int), int[]> paths = new Dictionary<(int, int), int[]>();
-        int stamp;
+        readonly Queue<(int, int)> pathOrder = new Queue<(int, int)>(PathCacheLimit);
+        (int Cell, float Priority)[] heap = new (int, float)[64];
+        int stamp, heapCount;
+        bool islandsReady;
 
         internal MatchNavigation(TrainingWorld world)
         {
@@ -39,15 +46,22 @@ namespace StarPlan
             columns = Mathf.Max(1, Mathf.CeilToInt(size.x / cell));
             rows = Mathf.Max(1, Mathf.CeilToInt(size.y / cell));
             open = new bool[columns * rows];
+            points = new Vector2[open.Length];
             ground = new Vector3[open.Length];
             state = new int[open.Length];
             parent = new int[open.Length];
             cost = new float[open.Length];
             edges = new byte[open.Length];
             edgesReady = new bool[open.Length];
+            edgeLength = new float[open.Length * Directions.Length];
+            islands = new int[open.Length];
+            for (int i = 0; i < Directions.Length; i++)
+                neighborOffsets[i] = Directions[i].y * columns + Directions[i].x;
             for (int i = 0; i < open.Length; i++)
             {
-                Vector2 point = Point(i);
+                Vector2 point = min + new Vector2(i % columns + .5f, i / columns + .5f) * cell;
+                points[i] = point;
+                islands[i] = -1;
                 open[i] = point.x <= max.x && point.y <= max.y && world.IsStandable(point, out ground[i]);
             }
         }
@@ -64,6 +78,7 @@ namespace StarPlan
                 if (!root || !root.gameObject.activeInHierarchy) return false;
                 budget.Restart();
             }
+            islandsReady = true;
             return true;
         }
 
@@ -86,11 +101,11 @@ namespace StarPlan
             for (int i = Mathf.Min(6, route.Length - 1); i > 0; i--)
             {
                 int candidate = route[i];
-                Vector2 point = Point(candidate);
+                Vector2 point = points[candidate];
                 if (LineOpen(from, point, ground[candidate])) return point;
             }
             if (route.Length == 1 && world.WalkSegment(from, goal)) return goal;
-            Vector2 initial = Point(route[0]);
+            Vector2 initial = points[route[0]];
             return (initial - from).sqrMagnitude > 4 ? initial : from;
         }
 
@@ -123,7 +138,7 @@ namespace StarPlan
                 if (x < 0 || x >= columns || y < 0 || y >= rows) continue;
                 int candidate = y * columns + x;
                 if (!open[candidate]) continue;
-                Vector2 point = Point(candidate);
+                Vector2 point = points[candidate];
                 float d = (point - at).sqrMagnitude;
                 if (d >= distance || !world.WalkGroundSegment(groundedAt, ground[candidate])) continue;
                 best = candidate;
@@ -139,8 +154,6 @@ namespace StarPlan
             return Mathf.Min(rows - 1, (int)offset.y) * columns + Mathf.Min(columns - 1, (int)offset.x);
         }
 
-        Vector2 Point(int index) => min + new Vector2(index % columns + .5f, index / columns + .5f) * cell;
-
         byte OpenEdges(int index)
         {
             if (edgesReady[index]) return edges[index];
@@ -154,34 +167,62 @@ namespace StarPlan
                 int next = y * columns + x;
                 if (!open[next] || dx != 0 && dy != 0 && (!open[cy * columns + x] || !open[y * columns + cx]))
                     continue;
-                if (world.WalkGroundSegment(ground[index], ground[next])) mask |= (byte)(1 << direction);
+                if (!world.WalkGroundSegment(ground[index], ground[next])) continue;
+                mask |= (byte)(1 << direction);
+                edgeLength[index * Directions.Length + direction] = Vector2.Distance(points[index], points[next]);
+                JoinIslands(index, next);
             }
             edges[index] = mask;
             edgesReady[index] = true;
             return mask;
         }
 
+        int IslandOf(int cellIndex)
+        {
+            while (islands[cellIndex] >= 0)
+            {
+                int parentIsland = islands[cellIndex];
+                if (islands[parentIsland] >= 0) islands[cellIndex] = islands[parentIsland];
+                cellIndex = parentIsland;
+            }
+            return cellIndex;
+        }
+
+        void JoinIslands(int left, int right)
+        {
+            left = IslandOf(left);
+            right = IslandOf(right);
+            if (left == right) return;
+            if (islands[left] > islands[right]) (left, right) = (right, left);
+            islands[left] += islands[right];
+            islands[right] = left;
+        }
+
         int[] Path(int start, int goal)
         {
-            if (paths.TryGetValue((start, goal), out var cached)) return cached;
-            if (paths.Count >= 4096) paths.Clear();
+            // Directional edges stay directed in A*. Separate islands cannot have a route either way.
+            if (islandsReady && IslandOf(start) != IslandOf(goal)) return Array.Empty<int>();
+            var key = (start, goal);
+            if (paths.TryGetValue(key, out var cached)) return cached;
+            if (paths.Count >= PathCacheLimit) paths.Remove(pathOrder.Dequeue());
             int[] route = FindPath(start, goal);
-            paths.Add((start, goal), route);
+            paths.Add(key, route);
+            pathOrder.Enqueue(key);
             return route;
         }
 
         int[] FindPath(int start, int goal)
         {
             int mark = ++stamp;
-            heap.Clear();
+            heapCount = 0;
             state[start] = mark;
             cost[start] = 0;
             parent[start] = -1;
-            Push(heap, start, 0);
-            Vector2 goalPoint = Point(goal);
-            while (heap.Count != 0)
+            Push(start, 0);
+            Vector2 goalPoint = points[goal];
+            while (heapCount != 0)
             {
-                int current = Pop(heap);
+                int current = Pop();
                 if (state[current] == -mark) continue;
                 state[current] = -mark;
                 if (current == goal)
@@ -193,53 +234,49 @@ namespace StarPlan
                     return route;
                 }
 
-                Vector2 currentPoint = Point(current);
                 int neighbours = OpenEdges(current);
+                int edgeIndex = current * Directions.Length;
                 for (int direction = 0; neighbours != 0; direction++, neighbours >>= 1)
                 {
                     if ((neighbours & 1) == 0) continue;
-                    var offset = Directions[direction];
-                    int next = current + offset.y * columns + offset.x;
+                    int next = current + neighborOffsets[direction];
                     if (state[next] == -mark) continue;
-                    Vector2 nextPoint = Point(next);
-                    float distance = cost[current] + Vector2.Distance(currentPoint, nextPoint);
+                    float distance = cost[current] + edgeLength[edgeIndex + direction];
                     if (state[next] == mark && distance >= cost[next]) continue;
                     state[next] = mark;
                     cost[next] = distance;
                     parent[next] = current;
-                    Push(heap, next, distance + Vector2.Distance(nextPoint, goalPoint));
+                    Push(next, distance + Vector2.Distance(points[next], goalPoint));
                 }
             }
             return Array.Empty<int>();
         }
 
-        static void Push(List<KeyValuePair<int, float>> heap, int key, float value)
+        void Push(int cellIndex, float priority)
         {
-            var item = new KeyValuePair<int, float>(key, value);
-            heap.Add(item);
-            int i = heap.Count - 1;
+            if (heapCount == heap.Length) Array.Resize(ref heap, heap.Length * 2);
+            int i = heapCount++;
             while (i > 0)
             {
                 int previous = (i - 1) / 2;
-                if (heap[previous].Value <= value) break;
+                if (heap[previous].Priority <= priority) break;
                 heap[i] = heap[previous];
                 i = previous;
             }
-            heap[i] = item;
+            heap[i] = (cellIndex, priority);
         }
 
-        static int Pop(List<KeyValuePair<int, float>> heap)
+        int Pop()
         {
-            int result = heap[0].Key;
-            var last = heap[heap.Count - 1];
-            heap.RemoveAt(heap.Count - 1);
-            if (heap.Count == 0) return result;
+            int result = heap[0].Cell;
+            var last = heap[--heapCount];
+            if (heapCount == 0) return result;
             int i = 0;
-            while (i * 2 + 1 < heap.Count)
+            while (i * 2 + 1 < heapCount)
             {
                 int child = i * 2 + 1;
-                if (child + 1 < heap.Count && heap[child + 1].Value < heap[child].Value) child++;
-                if (heap[child].Value >= last.Value) break;
+                if (child + 1 < heapCount && heap[child + 1].Priority < heap[child].Priority) child++;
+                if (heap[child].Priority >= last.Priority) break;
                 heap[i] = heap[child];
                 i = child;
             }

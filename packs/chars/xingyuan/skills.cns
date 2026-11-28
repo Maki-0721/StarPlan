@@ -59,6 +59,9 @@ anim = skill1
 [Effect Q.cast.hit]
 trigger = time >= 0.15
 type = damage
+sound = barrier_burst
+soundVolume = 0.81
+soundPitch = 1.11
 kind = physical
 amount = 54, 77, 100, 123, 146
 scale = physicalAttack * 0.48
@@ -101,6 +104,9 @@ anim = skill2
 [Effect W.cast.aura]
 trigger = time >= 0.13
 type = area
+sound = barrier_raise
+soundVolume = 0.84
+soundPitch = 0.94
 radius = 310
 time = 0.50
 follow = self
@@ -158,6 +164,9 @@ vfxTime = 0.34
 [Effect E.cast.zone]
 trigger = time >= 0.28
 type = area
+sound = ground_slam
+soundVolume = 0.88
+soundPitch = 1.04
 radius = 175
 time = 0.17
 follow = self
@@ -202,6 +211,9 @@ anim = skill4
 [Effect R.cast.zone]
 trigger = time >= 0.26
 type = area
+sound = barrier_burst
+soundVolume = 0.95
+soundPitch = 0.86
 shape = global
 time = 0.14
 follow = self

@@ -73,7 +73,7 @@ namespace StarPlan
                     !AllowsDamage(strike.Source, strike.Target)) continue;
                 EmitHit(strike.Source, strike.Target, null, target.Position);
                 AddPacket(strike.Source, strike.Target, null, strike.Amount, "physical", false);
-                Play(strike.Source, strike.Target, owner.Position, "attack", null, null);
+                Play(strike.Source, strike.Target, owner.Position, "attack", null, AttackWindupSound(strike.Source));
             }
             worldStrikes.Clear();
 

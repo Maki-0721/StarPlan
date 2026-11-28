@@ -60,6 +60,9 @@ anim = skill1
 [Effect StarBolt.cast.launch]
 trigger = time >= 0.13
 type = projectile
+sound = arcane_chime
+soundVolume = 0.80
+soundPitch = 1.10
 speed = 1570
 width = 82
 height = 115
@@ -116,6 +119,9 @@ vfxRotation = 23
 [Effect StarBurst.cast.burst]
 trigger = time >= 0.47
 type = area
+sound = arcane_pulse
+soundVolume = 0.88
+soundPitch = 1.07
 shape = circle
 radius = 225
 time = 0.20
@@ -155,6 +161,9 @@ anim = skill3
 [Effect StarWard.cast.shield]
 trigger = time >= 0
 type = shield
+sound = shield
+soundVolume = 0.74
+soundPitch = 1.11
 target = self
 amount = 62, 83, 104, 125, 146
 scale = magicAttack * 0.52
@@ -209,6 +218,9 @@ anim = skill4
 [Effect Singularity.cast.field]
 trigger = time >= 0.23
 type = area
+sound = arcane_pulse
+soundVolume = 0.96
+soundPitch = 0.85
 shape = circle
 radius = 320
 time = 2.8

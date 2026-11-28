@@ -46,7 +46,7 @@ namespace StarPlan
             title = Label(root, "图鉴标题", "", 51, .055f, .033f, .7f, .121f, StarTheme.Title, heading: true);
             StarTheme.Constellation(StarTheme.Node(root, "Title constellation", .242f, .049f, .372f, .105f));
             var back = StarTheme.Node(root, "图鉴返回", .825f, .051f, .951f, .108f);
-            Button(back, "返回", StarTheme.Panel, onBack, StarTheme.Title);
+            Button(back, "返回", StarTheme.Panel, onBack, StarTheme.Title, sound: null);
 
             var rail = StarTheme.Node(root, "Codex index", .05f, .145f, .3f, .935f);
             StarTheme.PanelImage(rail);
@@ -96,19 +96,24 @@ namespace StarPlan
         internal void Hide()
         {
             if (!root || !root.gameObject.activeSelf) return;
+            ClearContents();
+            UiSound.SetPanel(root, false);
+        }
+
+        void ClearContents()
+        {
             preview.Set(null);
             Clear(details);
             Clear(rows);
             listSurfaces.Clear();
             skinChoices = null;
             ReleaseTextures();
-            root.gameObject.SetActive(false);
         }
 
         void Open(string heading, string index)
         {
-            Hide();
-            root.gameObject.SetActive(true);
+            if (root.gameObject.activeSelf) ClearContents();
+            UiSound.SetPanel(root, true);
             list.verticalNormalizedPosition = 1;
             title.text = heading;
             listTitle.text = index;
@@ -407,13 +412,11 @@ namespace StarPlan
             return scroll;
         }
 
-        static Image Button(RectTransform node, string caption, Color tint, Action click, Color text, float radius = 14)
+        static Image Button(RectTransform node, string caption, Color tint, Action click, Color text, float radius = 14,
+            string sound = "ui_click")
         {
             var surface = StarTheme.PanelImage(node, tint, radius);
-            surface.raycastTarget = true;
-            var button = node.gameObject.AddComponent<Button>();
-            button.targetGraphic = surface;
-            button.onClick.AddListener(() => click());
+            UiSound.AddButton(node, surface, click, sound);
             if (caption != null) Label(node, "Button text", caption, 22, .04f, .04f, .96f, .96f, text, TextAnchor.MiddleCenter);
             return surface;
         }

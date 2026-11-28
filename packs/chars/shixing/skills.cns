@@ -93,6 +93,9 @@ anim = skill1
 [Effect Arrow.shot]
 trigger = time >= 0.12
 type = projectile
+sound = arrow_glint
+soundVolume = 0.83
+soundPitch = 1.08
 speed = 1620
 pierce = true
 onHit = ArrowHit, ArrowLight
@@ -136,6 +139,9 @@ anim = skill2
 [Effect StepBack.dash]
 trigger = time >= 0.033
 type = dash
+sound = dash
+soundVolume = 0.70
+soundPitch = 1.13
 direction = back
 distance = 270
 speed = 1350
@@ -179,6 +185,9 @@ anim = skill3
 [Effect Net.area]
 trigger = time >= 0.16
 type = area
+sound = arcane_chime
+soundVolume = 0.76
+soundPitch = 1.05
 radius = 224
 time = 2.4
 interval = 0.3
@@ -223,6 +232,9 @@ anim = skill4
 [Effect Rain.area]
 trigger = time >= 0.28
 type = area
+sound = arrow_volley
+soundVolume = 0.95
+soundPitch = 1.00
 radius = 295
 time = 2.6
 interval = 0.5

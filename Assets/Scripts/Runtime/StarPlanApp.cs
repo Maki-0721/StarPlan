@@ -21,6 +21,7 @@ namespace StarPlan
         BattleReadouts readouts;
         PackCatalog catalog;
         Camera view;
+        StarAudio sceneAudio;
         TrainingWorld world;
         BattleTrial trial;
         HeroPack hero;
@@ -36,7 +37,7 @@ namespace StarPlan
             Time.fixedDeltaTime = TrainingWorld.Step;
 
 
-            var cameraObject = new GameObject("View camera", typeof(Camera), typeof(AudioListener));
+            var cameraObject = new GameObject("View camera", typeof(Camera), typeof(AudioListener), typeof(StarMasterOutput));
             cameraObject.transform.SetParent(transform, false);
             view = cameraObject.GetComponent<Camera>();
             view.clearFlags = CameraClearFlags.SolidColor;
@@ -58,6 +59,8 @@ namespace StarPlan
             foreach (var diagnostic in catalog.BuiltInMapNotes) Debug.LogWarning("[StarPlan] " + diagnostic);
             desktopPreference = Path.Combine(state, "source.txt");
             DesktopOptions.Load(Path.Combine(state, "desktop-settings.json"));
+            sceneAudio = StarAudio.Create(transform);
+            _ = sceneAudio.SetMusic(false);
             InitializeMainMenu(state);
             lobby.ApplyLayout(catalog.Current.Layout);
             ShowCatalog(catalog.Current);
@@ -142,7 +145,11 @@ namespace StarPlan
 
         void Apply(PackRefreshResult result)
         {
-            if (result.SourceAvailable) portraits.Forget();
+            if (result.SourceAvailable)
+            {
+                portraits.Forget();
+                sceneAudio.InvalidatePaths();
+            }
             if (activeMode != null && result.SourceAvailable)
             {
                 activeMode = Matching(result.Snapshot.Modes, activeMode);
@@ -253,8 +260,8 @@ namespace StarPlan
             try
             {
                 trial = new BattleTrial(world, selectedHero, selectedSkin, selectedMap, dummy,
-                    inventory ?? new ShopInventory(catalog.Current.Shop, selectedHero.Id));
-                await trial.PrewarmEffectsAsync();
+                    inventory ?? new ShopInventory(catalog.Current.Shop, selectedHero.Id), sceneAudio, view);
+                await Task.WhenAll(trial.PrewarmEffectsAsync(), trial.PrewarmSoundsAsync(catalog.Current.Shop));
                 readouts = new BattleReadouts(lobby.BattleMarks, view, lobby.UiFont, world, trial);
                 orders.Clear();
             }
@@ -264,6 +271,7 @@ namespace StarPlan
                 world = null;
                 throw;
             }
+            _ = sceneAudio.SetMusic(true, selectedMap.MusicPath);
             lobby.ShowTraining(selectedHero.Name, selectedMap.Name);
             lobby.ShowDummySettings(dummy);
             lobby.SetBattleMessage(skinIssue, skinIssue.Length != 0);
@@ -292,7 +300,11 @@ namespace StarPlan
         {
             if (working || trial == null || !shop.IsOpen) return;
             bool bought = trial.Inventory.TryBuy(item.Key, out string reason);
-            if (bought) trial.InstallInventory();
+            if (bought)
+            {
+                trial.InstallInventory();
+                StarAudio.PlayEffect("purchase");
+            }
             shop.Refresh();
             shop.ShowResult(bought ? "已购入 " + item.Name : reason, !bought);
         }
@@ -344,6 +356,7 @@ namespace StarPlan
                     ? trial.Inventory : null;
                 inventory?.Rebind(result.Snapshot.Shop);
                 portraits.Forget(activeHero);
+                sceneAudio.InvalidatePaths();
                 hero = replacement;
                 skin = hero.Skins.FirstOrDefault(item => item.Id == skin?.Id);
                 DisposeTrial();
@@ -363,6 +376,7 @@ namespace StarPlan
         {
             if (working || world == null) return;
             Debug.Log($"[StarPlan] Trial ended, position={world.Position}");
+            _ = sceneAudio.SetMusic(false);
             DisposeTrial();
             lobby.Back();
             ShowCatalog(catalog.Current);

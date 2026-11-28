@@ -58,7 +58,7 @@ namespace StarPlan
 
             var change = StarTheme.Node(root, "更换背景", .671f, .815f, .962f, .873f);
             var changeFill = StarTheme.PanelImage(change, StarTheme.Panel, 30);
-            AttachButton(change, changeFill, backgroundPicker);
+            AttachButton(change, changeFill, backgroundPicker, null);
             var changeIcon = StarTheme.Square(StarTheme.Node(change, "Background star", .034f, .16f, .132f, .84f));
             StarTheme.Star(changeIcon);
             backgroundCaption = Text(StarTheme.Node(change, "Background selection", .133f, .01f, .967f, .99f),
@@ -66,10 +66,10 @@ namespace StarPlan
 
             var footer = StarTheme.Node(root, "Main navigation", .051f, .901f, .967f, .977f);
             StarTheme.PanelImage(footer, StarTheme.Panel, 42);
-            Button(footer, "英雄图鉴", .035f, .145f, .189f, .855f, heroes);
-            Button(footer, "地图图鉴", .200f, .145f, .354f, .855f, maps);
-            Button(footer, "读取包", .365f, .145f, .519f, .855f, () => ShowModal(packages));
-            Button(footer, "设置", .530f, .145f, .684f, .855f, OpenSettings);
+            Button(footer, "英雄图鉴", .035f, .145f, .189f, .855f, heroes, sound: null);
+            Button(footer, "地图图鉴", .200f, .145f, .354f, .855f, maps, sound: null);
+            Button(footer, "读取包", .365f, .145f, .519f, .855f, () => ShowModal(packages), sound: null);
+            Button(footer, "设置", .530f, .145f, .684f, .855f, OpenSettings, sound: null);
             readSummary = Text(StarTheme.Node(footer, "Read package summary", .702f, .035f, .968f, .965f),
                 "", 16, StarTheme.Muted, TextAnchor.MiddleRight);
             Text(StarTheme.Node(root, "Version", .889f, .977f, .965f, .999f),
@@ -78,7 +78,7 @@ namespace StarPlan
             packages = Modal("读取包面板", .224f, .172f, .776f, .824f, out var packagePanel);
             Text(StarTheme.Node(packagePanel, "Package title", .055f, .027f, .80f, .161f),
                 "读取包", 37, StarTheme.Title, TextAnchor.MiddleLeft, true);
-            Button(packagePanel, "关闭读取包", .900f, .035f, .968f, .129f, () => HideModal(packages), "×");
+            Button(packagePanel, "关闭读取包", .900f, .035f, .968f, .129f, () => HideModal(packages), "×", sound: null);
             var edit = StarTheme.Node(packagePanel, "Package source", .055f, .169f, .945f, .271f);
             var fieldFill = StarTheme.PanelImage(edit, StarTheme.Space);
             fieldFill.raycastTarget = true;
@@ -251,11 +251,11 @@ namespace StarPlan
         void ShowModal(RectTransform modal)
         {
             HideModal(modal == packages ? settings : packages);
-            modal.gameObject.SetActive(true);
+            UiSound.SetPanel(modal, true);
             modal.SetAsLastSibling();
         }
 
-        static void HideModal(RectTransform modal) => modal.gameObject.SetActive(false);
+        static void HideModal(RectTransform modal) => UiSound.SetPanel(modal, false);
 
         static ScrollRect Scroll(RectTransform frame, bool horizontal)
         {
@@ -298,23 +298,17 @@ namespace StarPlan
         }
 
         static Button Button(RectTransform parent, string name, float left, float top, float right, float bottom,
-            Action click, string caption = null, bool primary = false)
+            Action click, string caption = null, bool primary = false, string sound = "ui_click")
         {
             var rect = StarTheme.Node(parent, name, left, top, right, bottom);
             var fill = StarTheme.PanelImage(rect, primary ? StarTheme.Gold : StarTheme.Panel, 23);
             Text(StarTheme.Node(rect, "Label", .02f, 0, .98f, 1),
                 caption ?? name, 23, primary ? StarTheme.Space : StarTheme.Title, TextAnchor.MiddleCenter);
-            return AttachButton(rect, fill, click);
+            return AttachButton(rect, fill, click, sound);
         }
 
-        static Button AttachButton(RectTransform node, Graphic image, Action click)
-        {
-            var button = node.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            image.raycastTarget = true;
-            button.onClick.AddListener(() => click());
-            return button;
-        }
+        static Button AttachButton(RectTransform node, Graphic image, Action click, string sound = "ui_click") =>
+            UiSound.AddButton(node, image, click, sound);
 
         static void Clear(RectTransform parent)
         {

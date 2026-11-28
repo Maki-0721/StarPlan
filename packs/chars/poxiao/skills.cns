@@ -74,6 +74,9 @@ vfxCount = 5
 [Effect Charge.cut]
 trigger = time >= 0.31
 type = area
+sound = blade_sweep
+soundVolume = 0.86
+soundPitch = 1.10
 follow = self
 radius = 155
 time = 0.13
@@ -113,6 +116,9 @@ anim = skill2
 [Effect Guard.shield]
 trigger = time >= 0.06
 type = shield
+sound = barrier_raise
+soundVolume = 0.77
+soundPitch = 1.06
 target = self
 amount = 84, 108, 132, 156, 180
 scale = physicalAttack * 0.34
@@ -173,6 +179,9 @@ onEnter = WhirlHit, WhirlLight
 [Effect Whirl.slash]
 trigger = time >= 0.19
 type = play
+sound = blade_sweep
+soundVolume = 0.90
+soundPitch = 0.88
 target = self
 vfx = slash
 vfxColor = #F4C374
@@ -226,6 +235,9 @@ vfxTime = 0.42
 [Effect Fall.impact]
 trigger = time >= 0.48
 type = area
+sound = ground_slam
+soundVolume = 0.98
+soundPitch = 0.91
 follow = self
 radius = 285
 time = 0.15

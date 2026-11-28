@@ -13,7 +13,9 @@ namespace StarPlan
         internal static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
         internal const string AttackSlot = "$attack";
         internal const int EquipmentSlots = 6;
-        internal readonly Dictionary<string, float> BaseStats = new Dictionary<string, float>(Names);
+        readonly Dictionary<string, float> baseStats = new Dictionary<string, float>(Names);
+        internal IReadOnlyDictionary<string, float> BaseStats => baseStats;
+        internal int BaseStatRevision { get; private set; }
         internal readonly Dictionary<string, float> Variables = new Dictionary<string, float>(Names);
         internal readonly Dictionary<int, Dictionary<string, float>> Marks = new Dictionary<int, Dictionary<string, float>>();
         internal readonly Dictionary<string, string> Slots = new Dictionary<string, string>(Names);
@@ -77,7 +79,7 @@ namespace StarPlan
             ModelPath = modelPath ?? hero?.ModelPath;
             if (Book != null)
             {
-                foreach (var stat in Book.Stats) BaseStats[stat.Key] = stat.Value;
+                foreach (var stat in Book.Stats) baseStats[stat.Key] = stat.Value;
                 foreach (var variable in Book.Variables) Variables[variable.Key] = variable.Value;
                 foreach (var slot in Book.StartSkills) Slots[slot.Key] = slot.Value;
                 if (hero == null)
@@ -87,7 +89,7 @@ namespace StarPlan
             }
             if (stats != null)
             {
-                foreach (var stat in stats) BaseStats[stat.Key] = stat.Value;
+                foreach (var stat in stats) baseStats[stat.Key] = stat.Value;
             }
             if (immunities != null) BaseImmune.UnionWith(immunities);
             Health = MaxHealth;
@@ -150,7 +152,11 @@ namespace StarPlan
         internal static float ArcHeight(float apex, float progress) =>
             (4 * progress * (1 - progress)) * apex;
 
-        public void SetStat(string stat, float amount) => BaseStats[stat] = BattleSession.Number(amount);
+        public void SetStat(string stat, float amount)
+        {
+            baseStats[stat] = BattleSession.Number(amount);
+            BaseStatRevision++;
+        }
 
         public void SetHealth(float health)
         {
@@ -168,10 +174,10 @@ namespace StarPlan
 
         internal float ReadStat(string name, List<BattleRun> snapshotRuns)
         {
-            if (!BaseStats.TryGetValue(name, out float value)) value = Default(name);
+            if (!baseStats.TryGetValue(name, out float value)) value = Default(name);
             if (Book?.Defense != null && Book.Defense.TryGet(name, out float defense)) value = defense;
             if (Hero != null && Book != null && Book.Growth.TryGetValue(name, out float growth) &&
-                BaseStats.TryGetValue("level", out float level)) value += growth * Mathf.Max(0, level - 1);
+                baseStats.TryGetValue("level", out float level)) value += growth * Mathf.Max(0, level - 1);
             if (snapshotRuns == null)
             {
                 foreach (var run in Runs()) value = ReadRunDefense(run, name, value);
@@ -256,6 +262,7 @@ namespace StarPlan
             "outgoingDamage", "damageTaken", "physicalDamageTaken", "magicDamageTaken", "armor", "magicResist", "minHealth", "armorPen", "armorPenPercent",
             "magicPen", "magicPenPercent", "attackSpeed", "attackRange", "collisionRadius"
         };
+        static readonly HashSet<string> CanonicalCombatStats = new HashSet<string>(CombatStats, StringComparer.Ordinal);
 
         readonly BattleActor actor;
         readonly Dictionary<string, float> stats = new Dictionary<string, float>(BattleActor.Names);
@@ -265,7 +272,8 @@ namespace StarPlan
         readonly Dictionary<string, int> ranks = new Dictionary<string, int>(BattleActor.Names);
         readonly Dictionary<int, Dictionary<string, float>> marks = new Dictionary<int, Dictionary<string, float>>();
         long tick;
-        bool moving;
+        int baseStatRevision;
+        bool moving, stableStats;
         internal Vector2 Position { get; private set; }
         internal Vector2 Facing { get; private set; }
         internal float Health { get; private set; }
@@ -310,9 +318,27 @@ namespace StarPlan
                 statuses.Add(status.Name);
                 if (BattleActor.Names.Equals(status.Name, "taunt")) Taunts.Add((status.Source, status.Ends));
             }
+            RefreshStats();
+        }
+
+        void RefreshStats()
+        {
+            // Most field units have static stats. Their position, health and other frame data still refresh every tick.
+            bool stable = Runs.Count == 0 && actor.Modifiers.Count == 0 && actor.Statuses.Count == 0;
+            if (stable)
+                foreach (var gear in actor.Inventory)
+                {
+                    if (gear == null) continue;
+                    stable = false;
+                    break;
+                }
+            if (stable && stableStats && baseStatRevision == actor.BaseStatRevision) return;
+            stableStats = stable;
+            baseStatRevision = actor.BaseStatRevision;
             stats.Clear();
             foreach (string stat in CombatStats) stats[stat] = actor.ReadStat(stat, Runs);
-            foreach (string stat in actor.BaseStats.Keys) stats[stat] = actor.ReadStat(stat, Runs);
+            foreach (string stat in actor.BaseStats.Keys)
+                if (!CanonicalCombatStats.Contains(stat)) stats[stat] = actor.ReadStat(stat, Runs);
             foreach (var gear in actor.Inventory)
             {
                 if (gear?.Item.Stats == null) continue;

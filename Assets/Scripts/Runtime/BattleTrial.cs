@@ -5,7 +5,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using GLTFast;
 using UnityEngine;
-using UnityEngine.Networking;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
@@ -56,7 +55,8 @@ namespace StarPlan
         readonly SkinPack skin;
         readonly MatchSession match;
         readonly Transform stage;
-        readonly AudioSource audio;
+        readonly StarAudio audio;
+        readonly Camera audioCamera;
         readonly Material wood;
         readonly Material minion;
         readonly Material enemy, worldUnit;
@@ -68,7 +68,7 @@ namespace StarPlan
         readonly Dictionary<int, GameObject> missiles = new Dictionary<int, GameObject>();
         readonly Dictionary<int, LineRenderer> zones = new Dictionary<int, LineRenderer>();
         readonly List<(LineRenderer Line, float Ends)> pulses = new List<(LineRenderer, float)>();
-        readonly Dictionary<string, Task<AudioClip>> clips = new Dictionary<string, Task<AudioClip>>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<BattleActor> awaitingRespawn = new HashSet<BattleActor>();
         readonly HashSet<int> liveMarkers = new HashSet<int>();
         readonly BattleActor[] crystals = new BattleActor[2];
         readonly MaterialPropertyBlock lineProperties = new MaterialPropertyBlock();
@@ -87,7 +87,7 @@ namespace StarPlan
         internal ShopInventory Inventory { get; }
         internal DummySettings Settings { get; private set; }
 
-        BattleTrial(TrainingWorld world, HeroPack hero, SkinPack skin)
+        BattleTrial(TrainingWorld world, HeroPack hero, SkinPack skin, StarAudio audio, Camera audioCamera)
         {
             this.world = world;
             this.hero = hero;
@@ -96,7 +96,8 @@ namespace StarPlan
             stage = new GameObject("Combat presentation").transform;
             stage.SetParent(world.Root, false);
             effects = new BattleVfx(world, stage, this);
-            audio = stage.gameObject.AddComponent<AudioSource>();
+            this.audio = audio;
+            this.audioCamera = audioCamera;
             wood = ColorMaterial(new Color32(163, 109, 60, 255));
             minion = ColorMaterial(new Color32(110, 185, 156, 255));
             enemy = ColorMaterial(new Color32(225, 119, 122, 255));
@@ -114,8 +115,8 @@ namespace StarPlan
             }
         }
 
-        internal BattleTrial(TrainingWorld world, MatchSession match)
-            : this(world, match.Player.Hero, match.Player.Skin)
+        internal BattleTrial(TrainingWorld world, MatchSession match, StarAudio audio = null, Camera audioCamera = null)
+            : this(world, match.Player.Hero, match.Player.Skin, audio, audioCamera)
         {
             this.match = match;
             Session = match.Battle;
@@ -153,8 +154,35 @@ namespace StarPlan
             return effects.PrewarmAsync(roster.Select(pack => pack.Battle.Effects.Values.ToArray()));
         }
 
+        internal Task PrewarmSoundsAsync(ShopCatalog shop)
+        {
+            if (!audio) return Task.CompletedTask;
+            var loads = new List<Task<AudioClip>>();
+            if (match == null) AddBook(hero.Battle, hero, skin);
+            else
+            {
+                foreach (var participant in match.Roster) AddBook(participant.Hero.Battle, participant.Hero, participant.Skin);
+                foreach (var unit in match.Map.Match.Units.Values) AddBook(unit.Battle);
+            }
+
+            foreach (var item in shop.VisibleFor(hero.Id)) AddBook(item.Battle);
+            return Task.WhenAll(loads);
+
+            void AddBook(BattleBook book, HeroPack character = null, SkinPack variant = null)
+            {
+                if (book == null) return;
+                foreach (var effect in book.Effects.Values)
+                {
+                    string key = effect.Text("sound");
+                    if (string.IsNullOrWhiteSpace(key)) continue;
+                    loads.Add(audio.Warm(effect.VisualAssetRoot ?? character?.PackageRoot, key, SoundAlias(character, variant, key)));
+                }
+            }
+        }
+
         internal BattleTrial(TrainingWorld world, HeroPack hero, SkinPack skin, MapPack map, DummySettings settings,
-            ShopInventory inventory) : this(world, hero, skin)
+            ShopInventory inventory, StarAudio audio = null, Camera audioCamera = null)
+            : this(world, hero, skin, audio, audioCamera)
         {
             Inventory = inventory;
             Session = new BattleSession(world.MoveActor, message => Debug.LogWarning("[StarPlan] " + message));
@@ -336,8 +364,9 @@ namespace StarPlan
                 }
                 if ((command.Visual != null || !string.IsNullOrWhiteSpace(command.Vfx)) && !effects.Play(command) &&
                     !string.IsNullOrWhiteSpace(command.Vfx)) PlayVfx(command);
-                if (command.Actor == Player && !string.IsNullOrWhiteSpace(command.Sound)) _ = PlaySoundAsync(command.Sound);
+                PlaySound(command);
             }
+            PlayLifeEvents();
             foreach (var feedback in Session.HealthFeedback)
             {
                 var actor = feedback.Recipient;
@@ -729,46 +758,52 @@ namespace StarPlan
             line.SetPropertyBlock(lineProperties);
         }
 
-        async Task PlaySoundAsync(string key)
+        static string SoundAlias(HeroPack character, SkinPack variant, string key)
         {
-            try
-            {
-                string file = null;
-                if (skin == null || !skin.Sounds.TryGetValue(key, out file))
-                {
-                    if (!hero.Sounds.TryGetValue(key, out file)) file = PackFiles.Find(hero.PackageRoot, key);
-                }
-                if (string.IsNullOrEmpty(file) || !File.Exists(file)) return;
-                if (!clips.TryGetValue(file, out var pending))
-                {
-                    pending = LoadClipAsync(file);
-                    clips.Add(file, pending);
-                }
-                AudioClip clip = await pending;
-                if (!disposed && clip && audio) audio.PlayOneShot(clip, DesktopOptions.EffectVolume);
-            }
-            catch (Exception error)
-            {
-                if (!disposed) Debug.LogWarning("[StarPlan] 音效读取失败 — " + error);
-            }
+            if (variant != null && variant.Sounds.TryGetValue(key, out var skinFile)) return skinFile;
+            return character != null && character.Sounds.TryGetValue(key, out var heroFile) ? heroFile : null;
         }
 
-        async Task<AudioClip> LoadClipAsync(string file)
+        void PlaySound(BattlePlayEvent cue)
         {
-            AudioType kind = Path.GetExtension(file).ToLowerInvariant() switch
+            if (!audio || string.IsNullOrWhiteSpace(cue.Sound)) return;
+            var actor = cue.Actor;
+            var alias = SoundAlias(actor.Hero, actor == Player ? skin : null, cue.Sound);
+            var position = SoundPoint(cue.Position);
+            audio.PlayWorld(cue.Sound, cue.SoundFallback, cue.SoundAssetRoot, alias, position,
+                SoundPoint(world.CameraViewCenter), audioCamera, cue.SoundVolume, cue.SoundPitch);
+        }
+
+        Vector3 SoundPoint(Vector2 at) => new Vector3(at.x * .01f, world.CameraGroundY, at.y * .01f);
+
+        internal void PlayAt(string key, BattleActor actor)
+        {
+            if (audio && actor != null)
+                audio.PlayWorld(key, null, null, null, SoundPoint(actor.Position), SoundPoint(world.CameraViewCenter), audioCamera);
+        }
+
+        void PlayLifeEvents()
+        {
+            if (!audio) return;
+            if (awaitingRespawn.Count != 0)
+                awaitingRespawn.RemoveWhere(actor =>
+                {
+                    if (!actor.Alive) return false;
+                    if (Visible(actor)) PlayAt("respawn", actor);
+                    return true;
+                });
+            foreach (var death in Session.DeathEvents)
             {
-                ".wav" => AudioType.WAV,
-                ".ogg" => AudioType.OGGVORBIS,
-                ".mp3" => AudioType.MPEG,
-                _ => AudioType.UNKNOWN
-            };
-            if (kind == AudioType.UNKNOWN) return null;
-            using (var request = UnityWebRequestMultimedia.GetAudioClip(new Uri(file).AbsoluteUri, kind))
-            {
-                var operation = request.SendWebRequest();
-                while (!operation.isDone && !disposed) await Task.Yield();
-                if (disposed || request.result != UnityWebRequest.Result.Success) return null;
-                return DownloadHandlerAudioClip.GetContent(request);
+                var victim = death.Victim;
+                if (victim.Kind == BattleUnitKind.Tower) PlayAt("tower_destroy", victim);
+                if (victim.Kind == BattleUnitKind.Crystal) PlayAt("crystal_destroy", victim);
+                if (victim.Hero == null) continue;
+                if (match != null) awaitingRespawn.Add(victim);
+                var killer = death.Killer;
+                while (killer?.Owner != null) killer = killer.Owner;
+                if (victim.Team != Player.Team && (killer == null || killer.Team != Player.Team)) continue;
+                PlayAt("death", victim);
+                if (killer?.Hero != null && killer.Team != victim.Team) PlayAt("kill", victim);
             }
         }
 
@@ -790,8 +825,6 @@ namespace StarPlan
             foreach (var unit in units.Values) unit.Appearance?.Dispose();
             foreach (var model in importedModels.Values)
                 if (model.Status == TaskStatus.RanToCompletion) model.Result?.Dispose();
-            foreach (var clip in clips.Values)
-                if (clip.Status == TaskStatus.RanToCompletion && clip.Result) Object.Destroy(clip.Result);
             if (stage) Object.Destroy(stage.gameObject);
             Object.Destroy(wood);
             Object.Destroy(minion);

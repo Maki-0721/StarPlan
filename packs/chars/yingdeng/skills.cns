@@ -80,6 +80,9 @@ anim = skill1
 [Effect Q.cast.heal]
 trigger = time >= 0.16
 type = heal
+sound = lantern_glow
+soundVolume = 0.76
+soundPitch = 1.08
 target = ally
 unitType = hero
 amount = 72, 101, 130, 159, 188
@@ -120,6 +123,9 @@ anim = skill2
 [Effect W.cast.shield]
 trigger = time >= 0.14
 type = shield
+sound = barrier_raise
+soundVolume = 0.73
+soundPitch = 1.15
 target = ally
 unitType = hero
 amount = 94, 119, 144, 169, 194
@@ -158,6 +164,9 @@ anim = skill3
 [Effect E.cast.circle]
 trigger = time >= 0.19
 type = area
+sound = lantern_glow
+soundVolume = 0.82
+soundPitch = 0.92
 radius = 260
 time = 2.3
 interval = 0.5
@@ -261,6 +270,9 @@ vfxAttach = ground
 [Effect R.cast.beacon]
 trigger = time >= 0.29
 type = play
+sound = lantern_burst
+soundVolume = 0.95
+soundPitch = 1.00
 target = self
 vfx = pillar
 vfxColor = #FFE49A

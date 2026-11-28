@@ -260,7 +260,27 @@ namespace StarPlan
                 cameraMax, crystalHealth, shopRadius, scene, collision, boxes, preview, ReadLightPreset(document), match, tags,
                 panorama, string.IsNullOrWhiteSpace(flow) ? null : flow, flowSpeed,
                 NumberOrDefault(document, "Camera", "yaw", DefaultCameraYaw(crystalA, crystalB)),
-                ReadModelScale(document, "unitScale") ?? 1f);
+                ReadModelScale(document, "unitScale") ?? 1f, ReadMusic(document));
+        }
+
+        string ReadMusic(CnsDocument document)
+        {
+            var track = document.Get("Music", "track");
+            if (string.IsNullOrWhiteSpace(track.Value)) return null;
+            string extension = Path.GetExtension(track.Value);
+            if (!PackFiles.NameComparer.Equals(extension, ".ogg") &&
+                !PackFiles.NameComparer.Equals(extension, ".wav") &&
+                !PackFiles.NameComparer.Equals(extension, ".mp3"))
+            {
+                Note(document, track.Line, "音乐文件须为 OGG、WAV 或 MP3，使用默认对局音乐");
+                return null;
+            }
+            try { return Asset(document, track, null); }
+            catch (PackReadException error)
+            {
+                Note(document, track.Line, error.Message + "，使用默认对局音乐");
+                return null;
+            }
         }
 
         static float DefaultCameraYaw(Vector3 ownCrystal, Vector3 oppositeCrystal)

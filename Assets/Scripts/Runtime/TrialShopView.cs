@@ -62,7 +62,7 @@ namespace StarPlan
             gold = Label(panel, "", 21, .383f, .907f, .645f, .975f);
             gold.color = StarTheme.Gold;
             if (topUp != null) MakeButton(panel, "加 10000 金币", .628f, .908f, .814f, .974f, topUp);
-            MakeButton(panel, "关闭（B）", .828f, .908f, .973f, .974f, close);
+            MakeButton(panel, "关闭（B）", .828f, .908f, .973f, .974f, close, sound: null);
 
             categories = Scroll(panel, "Shop categories", .024f, .234f, .201f, .863f);
             items = Scroll(panel, "Shop items", .216f, .234f, .584f, .771f);
@@ -112,7 +112,7 @@ namespace StarPlan
             catalog = value;
             hero = character;
             inventory = stock;
-            root.gameObject.SetActive(true);
+            UiSound.SetPanel(root, true);
             ShowResult("");
             Refresh();
         }
@@ -120,7 +120,7 @@ namespace StarPlan
         internal void Close()
         {
             search.DeactivateInputField();
-            root.gameObject.SetActive(false);
+            UiSound.SetPanel(root, false);
             Clear(items);
             foreach (var icon in itemIcons.Values) _ = ReleaseIcon(icon);
             itemIcons.Clear();
@@ -350,16 +350,13 @@ namespace StarPlan
         }
 
         Button MakeButton(RectTransform parent, string title, float x1, float y1, float x2, float y2, Action clicked,
-            bool primary = false)
+            bool primary = false, string sound = "ui_click")
         {
             var surface = Box(parent, title, x1, y1, x2, y2);
             const int radius = 9;
             var fill = StarTheme.PanelImage(surface, primary ? Color.white : ButtonColor, radius);
             if (primary) fill.sprite = StarTheme.GoldGradient(radius);
-            fill.raycastTarget = true;
-            var button = surface.gameObject.AddComponent<Button>();
-            button.targetGraphic = fill;
-            button.onClick.AddListener(() => clicked());
+            var button = UiSound.AddButton(surface, fill, clicked, sound);
             var caption = Label(surface, title, 18, 0, 0, 1, 1, TextAnchor.MiddleCenter);
             if (primary) caption.color = StarTheme.Space;
             caption.resizeTextForBestFit = true;

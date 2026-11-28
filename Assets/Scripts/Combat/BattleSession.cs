@@ -261,7 +261,7 @@ namespace StarPlan
                 if (!source.IsStructure) source.Facing = direction;
                 AddPacket(source, target, null, frame.Stat("physicalAttack"), "physical", false);
                 EmitHit(source, target, null, Frame(target).Position);
-                Play(source, target, frame.Position, "attack", null, null);
+                Play(source, target, frame.Position, "attack", null, AttackWindupSound(source));
                 return;
             }
 
@@ -290,7 +290,9 @@ namespace StarPlan
             }
             if (!source.IsStructure) source.Facing = direction;
             source.Action = run;
-            Play(source, target, frame.Position, definition.Anim, null, null);
+            string windup = attack && !definition.Effects.Any(effect => effect.Type == BattleEffectType.Projectile ||
+                effect.Type == BattleEffectType.Play && effect.Sound != null) ? AttackWindupSound(source) : null;
+            Play(source, target, frame.Position, definition.Anim, null, windup);
             foreach (var effect in definition.Effects)
             {
                 if (effect.TriggerKind == BattleTriggerKind.Key) Prepare(effect, run, null);
@@ -574,13 +576,17 @@ namespace StarPlan
         void EmitHit(BattleActor source, BattleActor target, BattleRun run, Vector2 point, IReadOnlyList<string> names = null) =>
             nextSignals.Add(new Signal(BattleTriggerKind.OnHit, source, target, run, point, references: names));
 
-        void Play(BattleActor source, BattleActor target, Vector2 point, string anim, string vfx, string sound,
-            float radius = 58f, BattleVfxSpec visual = null, Vector2? direction = null, bool propOnly = false)
+        static string AttackWindupSound(BattleActor source) =>
+            source.Kind == BattleUnitKind.Tower ? "tower_shot" : "attack_swing";
+
+        void Play(BattleActor source, BattleActor target, Vector2 point, string anim, string vfx, string soundFallback,
+            float radius = 58f, BattleVfxSpec visual = null, Vector2? direction = null, bool propOnly = false,
+            BattleEffect soundEffect = null)
         {
-            if (!string.IsNullOrEmpty(anim) || !string.IsNullOrEmpty(vfx) || !string.IsNullOrEmpty(sound) ||
-                visual?.PropPath != null)
-                playEvents.Add(new BattlePlayEvent(source, target, point, anim, vfx, sound, radius,
-                    visual, direction ?? source.Facing, propOnly));
+            if (!string.IsNullOrEmpty(anim) || !string.IsNullOrEmpty(vfx) || soundEffect?.Sound != null ||
+                soundFallback != null || visual?.PropPath != null)
+                playEvents.Add(new BattlePlayEvent(source, target, point, anim, vfx, soundFallback, radius,
+                    visual, direction ?? source.Facing, propOnly, soundEffect));
         }
 
         void SetCooldown(BattleActor actor, string slot, float seconds) =>

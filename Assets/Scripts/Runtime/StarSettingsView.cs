@@ -11,8 +11,8 @@ namespace StarPlan
 
         readonly Text resolution;
         readonly Image[] windowModes, qualities, frameLimits, damageModes, edgeModes;
-        readonly Slider master, effects, music, cameraSpeed;
-        readonly Text masterValue, effectsValue, musicValue, cameraSpeedValue;
+        readonly Slider master, effects, music, ui, cameraSpeed;
+        readonly Text masterValue, effectsValue, musicValue, uiValue, cameraSpeedValue;
         Vector2Int[] resolutions = Array.Empty<Vector2Int>();
         DesktopSettings draft;
         int resolutionIndex;
@@ -21,7 +21,7 @@ namespace StarPlan
             Action background, Action resetBackground)
         {
             Caption(panel, "Settings title", "设置", 46, .049f, .024f, .78f, .139f, StarTheme.Title, heading: true);
-            Button(panel, "关闭设置", "×", .918f, .035f, .969f, .114f, close);
+            Button(panel, "关闭设置", "×", .918f, .035f, .969f, .114f, close, sound: null);
 
             var display = Panel(panel, "Display settings", .049f, .165f, .508f, .685f);
             Caption(display, "Display title", "画面", 30, .056f, .030f, .943f, .161f, StarTheme.Title, heading: true);
@@ -46,10 +46,11 @@ namespace StarPlan
             var sound = Panel(panel, "Sound and feedback", .525f, .165f, .951f, .685f);
             Caption(sound, "Sound title", "声音与提示", 30, .056f, .030f, .943f, .161f, StarTheme.Title, heading: true);
             master = Level(sound, "主音量", .186f, amount => draft.master = amount, out masterValue);
-            effects = Level(sound, "音效", .351f, amount => draft.effects = amount, out effectsValue);
-            music = Level(sound, "音乐", .516f, amount => draft.music = amount, out musicValue);
-            Caption(sound, "Damage title", "伤害数字", 22, .056f, .746f, .374f, .861f, StarTheme.Ink);
-            damageModes = Segments(sound, new[] { "显示", "隐藏" }, .398f, .746f, .943f, .861f,
+            music = Level(sound, "音乐", .326f, amount => draft.music = amount, out musicValue);
+            effects = Level(sound, "音效", .466f, amount => draft.effects = amount, out effectsValue);
+            ui = Level(sound, "界面音", .606f, amount => draft.ui = amount, out uiValue);
+            Caption(sound, "Damage title", "伤害数字", 22, .056f, .787f, .374f, .902f, StarTheme.Ink);
+            damageModes = Segments(sound, new[] { "显示", "隐藏" }, .398f, .787f, .943f, .902f,
                 value => { draft.damageNumbers = value == 0; Refresh(); });
 
             var camera = Panel(panel, "Camera settings", .049f, .707f, .951f, .819f);
@@ -66,7 +67,7 @@ namespace StarPlan
             Button(panel, "设置背景", "更换背景", .235f, .852f, .394f, .944f, background);
             Button(panel, "清除背景", "恢复星云", .406f, .852f, .566f, .944f, resetBackground);
             Button(panel, "应用设置", "应用", .797f, .847f, .951f, .947f,
-                () => { save(draft); close(); }, primary: true);
+                () => { save(draft); close(); }, primary: true, sound: null);
         }
 
         internal void Open()
@@ -86,6 +87,7 @@ namespace StarPlan
             master.SetValueWithoutNotify(draft.master);
             effects.SetValueWithoutNotify(draft.effects);
             music.SetValueWithoutNotify(draft.music);
+            ui.SetValueWithoutNotify(draft.ui);
             cameraSpeed.SetValueWithoutNotify(draft.cameraSpeed);
             Refresh();
         }
@@ -109,6 +111,7 @@ namespace StarPlan
             masterValue.text = FormatPercent(draft.master);
             effectsValue.text = FormatPercent(draft.effects);
             musicValue.text = FormatPercent(draft.music);
+            uiValue.text = FormatPercent(draft.ui);
             Highlight(edgeModes, draft.edgePan ? 0 : 1);
             cameraSpeedValue.text = FormatPercent(draft.cameraSpeed);
         }
@@ -181,15 +184,12 @@ namespace StarPlan
         }
 
         static Image Button(RectTransform parent, string name, string caption, float left, float top,
-            float right, float bottom, Action click, bool primary = false)
+            float right, float bottom, Action click, bool primary = false, string sound = "ui_click")
         {
             var node = StarTheme.Node(parent, name, left, top, right, bottom);
             Color fill = primary ? StarTheme.Gold : new Color32(27, 30, 69, 243);
             var image = StarTheme.PanelImage(node, fill, 17);
-            image.raycastTarget = true;
-            var button = node.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            button.onClick.AddListener(() => click());
+            UiSound.AddButton(node, image, click, sound);
             Caption(node, "Label", caption, primary ? 25 : 21, 0, 0, 1, 1,
                 primary ? StarTheme.Space : StarTheme.Ink, TextAnchor.MiddleCenter);
             return image;
