@@ -12,7 +12,6 @@ namespace StarPlan
     public static class StepOneBuild
     {
         const string ScenePath = "Assets/Scenes/Start.unity";
-        const string BuildVersion = "0.1.0";
         const string WindowsIcon = "Assets/Resources/StarUI/star_gold.png";
 
         public static void Initialize()
@@ -29,7 +28,6 @@ namespace StarPlan
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             PlayerSettings.companyName = "StarPlan";
             PlayerSettings.productName = "Star Plan";
-            PlayerSettings.bundleVersion = BuildVersion;
             PlayerSettings.defaultScreenWidth = 1280;
             PlayerSettings.defaultScreenHeight = 720;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;

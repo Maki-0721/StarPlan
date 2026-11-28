@@ -14,7 +14,7 @@ namespace StarPlan
         readonly InputField source;
         readonly StarSettingsView settingsView;
         readonly ScrollRect modeScroll, diagnosticsScroll;
-        readonly Text backgroundCaption, readSummary;
+        readonly Text backgroundCaption, readSummary, packageResultTitle;
         readonly StarHeroPreview background;
         readonly RectTransform backgroundHost;
         readonly Action<ModePack> enterMode;
@@ -28,6 +28,7 @@ namespace StarPlan
 
         internal StarMainMenu(Transform parent, Action<ModePack> enter, Action heroes, Action maps,
             Action backgroundPicker, Action resetBackground, Action<string> read, Action pickFolder, Action pickZip,
+            Action<string> checkPack,
             Action<DesktopSettings> applySettings)
         {
             enterMode = enter;
@@ -96,9 +97,10 @@ namespace StarPlan
             {
                 Button(packagePanel, "读取", .055f, .298f, .229f, .388f, () => read(source.text), primary: true),
                 Button(packagePanel, "选目录", .249f, .298f, .423f, .388f, pickFolder),
-                Button(packagePanel, "选 ZIP", .444f, .298f, .618f, .388f, pickZip)
+                Button(packagePanel, "选 ZIP", .444f, .298f, .618f, .388f, pickZip),
+                Button(packagePanel, "检查包", .638f, .298f, .812f, .388f, () => checkPack(source.text))
             };
-            Text(StarTheme.Node(packagePanel, "Read results heading", .055f, .421f, .94f, .510f),
+            packageResultTitle = Text(StarTheme.Node(packagePanel, "Read results heading", .055f, .421f, .94f, .510f),
                 "读取结果", 24, StarTheme.Title, TextAnchor.MiddleLeft, true);
             diagnosticsScroll = Scroll(StarTheme.Node(packagePanel, "Package diagnostics", .056f, .522f, .944f, .934f), false);
             diagnostics = diagnosticsScroll.content;
@@ -162,6 +164,7 @@ namespace StarPlan
         internal void ShowLog(IEnumerable<PackDiagnostic> lines, string summary)
         {
             readSummary.text = summary;
+            packageResultTitle.text = "读取结果";
             Clear(diagnostics);
             bool any = false;
             foreach (var line in lines.OrderByDescending(item => item.Severity == PackSeverity.Error))
@@ -171,6 +174,22 @@ namespace StarPlan
                     line.Severity == PackSeverity.Error ? StarTheme.Red : StarTheme.Muted);
             }
             if (!any) AddLine("暂无读取结果。", StarTheme.Muted);
+            diagnosticsScroll.verticalNormalizedPosition = 1;
+        }
+
+        internal void ShowPackCheck(PackCheckResult result)
+        {
+            packageResultTitle.text = "检查结果";
+            Clear(diagnostics);
+            if (result == null)
+                AddLine("正在检查包内的配置和资源引用…", StarTheme.Title);
+            else
+            {
+                AddLine(result.Summary, StarTheme.Title);
+                foreach (var issue in result.Issues)
+                    AddLine(PackCheckResult.Format(issue),
+                        issue.Severity == PackSeverity.Error ? StarTheme.Red : new Color32(255, 196, 126, 255));
+            }
             diagnosticsScroll.verticalNormalizedPosition = 1;
         }
 

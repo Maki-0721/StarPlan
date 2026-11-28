@@ -94,7 +94,7 @@ namespace StarPlan
             goal.y = Mathf.Clamp(goal.y, min.y, max.y);
             if (LineOpen(from, goal)) return goal;
 
-            int start = RouteCell(from), end = RouteCell(goal);
+            int start = RouteCell(from, recoverOutside: true), end = RouteCell(goal);
             if (start < 0 || end < 0) return from;
             var route = Path(start, end);
             if (route.Length == 0) return from;
@@ -122,9 +122,16 @@ namespace StarPlan
                 : world.WalkSegment(from, to);
         }
 
-        int RouteCell(Vector2 at)
+        int RouteCell(Vector2 at, bool recoverOutside = false)
         {
             int i = Cell(at);
+            if (i < 0 && recoverOutside)
+            {
+                // A knockback or the wider physical floor can leave a unit outside the grid.
+                // Seed the search at the edge, but test entry from the unit's real position.
+                var edge = new Vector2(Mathf.Clamp(at.x, min.x, max.x), Mathf.Clamp(at.y, min.y, max.y));
+                i = Cell(edge);
+            }
             if (i < 0) return -1;
             Vector3 groundedAt = world.GroundPoint(at);
             if (open[i] && world.WalkGroundSegment(groundedAt, ground[i])) return i;

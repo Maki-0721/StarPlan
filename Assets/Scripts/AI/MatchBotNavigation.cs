@@ -48,6 +48,43 @@ namespace StarPlan
             return false;
         }
 
+        bool TryFinishSiege(MatchSession match, MatchPlayer player, BattleActor opponent, float sight, long now)
+        {
+            if (match.Mode != null && match.Mode.Win != ModeWin.Crystal) return false;
+
+            var actor = player.Actor;
+            float reach = actor.AttackRange;
+            float advanceRange = Mathf.Max(sight, profile.HelpRange ?? sight * 2);
+            if (!InReach(actor.Position, EnemyBase(match.Map, actor.Team), advanceRange)) return false;
+
+            foreach (var crystal in match.Battle.Actors)
+            {
+                // Preserve the opening fight. Once an exposed crystal is damaged, finish a siege the team started.
+                if (crystal.Kind != BattleUnitKind.Crystal || crystal.Team == actor.Team || crystal.Health >= crystal.MaxHealth ||
+                    !InReach(actor.Position, crystal.Position, advanceRange) || !Selectable(match, actor, crystal)) continue;
+                if (QueueAttack(match, player, crystal))
+                {
+                    focus = crystal;
+                    return true;
+                }
+
+                if (focus == crystal && actor.Cooldown(BattleActor.AttackSlot) > 0 &&
+                    InReach(actor.Position, crystal.Position, reach) && ClearPurpose(match, actor.Position, crystal.Position))
+                {
+                    Hold(match, actor);
+                    return true;
+                }
+
+                if ((!push && focus != crystal) || HealthPercent(actor) <= profile.RetreatHealth ||
+                    opponent != null && InReach(actor.Position, opponent.Position, Mathf.Max(reach, opponent.AttackRange)) ||
+                    UnsafeTower(match, actor, crystal.Position) || UnsafeTower(match, actor, (actor.Position + crystal.Position) * .5f))
+                    return false;
+                Fight(match, player, crystal, now, false);
+                return true;
+            }
+            return false;
+        }
+
         void PushLane(MatchSession match, MatchPlayer player)
         {
             BattleActor actor = player.Actor;

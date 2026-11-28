@@ -542,6 +542,10 @@ namespace StarPlan
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void StartApp() => new GameObject("Star Plan").AddComponent<StarPlanApp>();
+        static void StartApp()
+        {
+            if (!PackCheckCommand.Requested)
+                new GameObject("Star Plan").AddComponent<StarPlanApp>();
+        }
     }
 }

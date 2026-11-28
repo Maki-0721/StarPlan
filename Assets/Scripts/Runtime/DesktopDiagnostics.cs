@@ -36,6 +36,7 @@ namespace StarPlan
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Begin()
         {
+            if (PackCheckCommand.RunIfRequested()) return;
             var owner = new GameObject("Star Plan diagnostics");
             DontDestroyOnLoad(owner);
             owner.AddComponent<DesktopDiagnostics>().Initialize();

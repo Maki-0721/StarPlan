@@ -91,6 +91,7 @@ namespace StarPlan
             }
 
             if (profile.Support != null && QueueSkill(match, player, profile.Support.Slot, actor, false)) return;
+            if (TryFinishSiege(match, player, nearby, radius, now)) return;
 
             var opponent = nearby ?? (support ? FindOpponent(match, actor, profile.HelpRange ?? radius * 2, false) : null);
             if (opponent != null)

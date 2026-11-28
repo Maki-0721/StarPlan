@@ -188,6 +188,9 @@ namespace StarPlan
             return animation;
         }
 
+        internal static IEnumerable<string> AvailableNames() =>
+            Load() ? library.clips.Select(clip => clip.name) : Array.Empty<string>();
+
         static bool Load()
         {
             if (checkedResource) return library != null;

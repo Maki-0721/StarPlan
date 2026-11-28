@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace StarPlan
@@ -12,6 +13,7 @@ namespace StarPlan
         ModePack activeMode;
         StarBackgroundChoice menuBackground;
         string backgroundPreference;
+        string packCheckCache;
         string readSummary = "";
 
         bool RandomPick => activeMode?.Pick == ModePick.Random;
@@ -20,8 +22,10 @@ namespace StarPlan
         {
             backgroundPreference = Path.Combine(storage, "mainmenu-background.txt");
             menuBackground = StarBackgroundChoice.Load(backgroundPreference);
+            packCheckCache = Path.Combine(storage, "checks");
             mainMenu = new StarMainMenu(transform, OpenMode, OpenHeroes, OpenMaps, PickMenuBackground,
-                () => ApplyMenuBackground(null, null), ReadFromMainMenu, PickFolder, PickZip, SaveDesktopSettings);
+                () => ApplyMenuBackground(null, null), ReadFromMainMenu, PickFolder, PickZip,
+                path => _ = CheckPackAsync(path.Trim()), SaveDesktopSettings);
             lobby.BindBackground(mainMenu.Background);
             codex = new StarCodexView(transform, ReturnToMain, ChangeMenuBackground, portraits);
             ReturnToMain();
@@ -38,6 +42,27 @@ namespace StarPlan
             if (working) return;
             lobby.PathText = path;
             ReadCurrent();
+        }
+
+        async Task CheckPackAsync(string path)
+        {
+            if (working) return;
+            SetWorking(true);
+            mainMenu.ShowPackCheck(null);
+            try
+            {
+                var checker = new PackChecker(packCheckCache);
+                mainMenu.ShowPackCheck(await Task.Run(() => checker.Check(path)));
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[StarPlan] 检查包失败：" + error);
+                mainMenu.ShowPackCheck(new PackCheckResult(0, new[]
+                {
+                    new PackDiagnostic(PackSeverity.Error, "包路径", 1, "无法完成检查，请查看本机日志。")
+                }));
+            }
+            finally { SetWorking(false); }
         }
 
         void RefreshMainMenu(PackSnapshot latest, bool readSucceeded = false)
