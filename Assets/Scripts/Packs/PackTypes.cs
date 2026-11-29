@@ -54,6 +54,8 @@ namespace StarPlan
         public float MoveSpeed { get; }
         public string ModelPath { get; }
         public string PortraitPath { get; }
+        public string SplashPath { get; }
+        public Vector2? SplashFocus { get; }
         public bool Primitive => ModelPath == null;
         public HeroMaterialMode Material { get; }
         public float ModelScale { get; }
@@ -63,6 +65,8 @@ namespace StarPlan
         public float ModelScaleFor(SkinPack skin) => skin?.ModelScale ?? ModelScale;
         public float ModelYawFor(SkinPack skin) => skin?.ModelYaw ?? ModelYaw;
         public float PortraitYawFor(SkinPack skin) => skin?.PortraitYaw ?? PortraitYaw;
+        public string SplashFor(SkinPack skin) => skin == null ? SplashPath : skin.SplashPath;
+        public Vector2? SplashFocusFor(SkinPack skin) => skin == null ? SplashFocus : skin.SplashFocus;
         public HeroMaterialMode MaterialFor(SkinPack skin) => skin?.Material ?? Material;
         public IReadOnlyDictionary<string, string> Animations { get; }
         public IReadOnlyList<string> HiddenModelNodes { get; }
@@ -89,7 +93,7 @@ namespace StarPlan
             IReadOnlyDictionary<string, string> textures, IReadOnlyDictionary<string, string> sounds,
             IReadOnlyDictionary<string, string> vfxColors, IReadOnlyList<SkinPack> skins, BattleBook battle,
             IReadOnlyList<string> hiddenModelNodes, HeroMaterialMode? material = null, float modelScale = 1,
-            string weaponNode = null, float modelYaw = 0, float portraitYaw = 0)
+            string weaponNode = null, float modelYaw = 0, float portraitYaw = 0, string splashPath = null, Vector2? splashFocus = null)
             : base(id, name, format, file, packageRoot)
         {
             Roles = roles;
@@ -101,6 +105,8 @@ namespace StarPlan
             ModelYaw = modelYaw;
             PortraitYaw = portraitYaw;
             PortraitPath = portraitPath;
+            SplashPath = splashPath;
+            SplashFocus = splashFocus;
             Animations = animations;
             HiddenModelNodes = hiddenModelNodes;
             Textures = textures;
@@ -245,9 +251,10 @@ namespace StarPlan
         public int Updated { get; }
         public int Removed { get; }
         public int Failed { get; }
+        internal bool ImportedMap { get; }
 
         internal PackRefreshResult(PackSnapshot snapshot, IReadOnlyList<PackDiagnostic> diagnostics, bool sourceAvailable,
-            int added, int updated, int removed, int failed)
+            int added, int updated, int removed, int failed, bool importedMap = false)
         {
             Snapshot = snapshot;
             Diagnostics = diagnostics;
@@ -256,6 +263,7 @@ namespace StarPlan
             Updated = updated;
             Removed = removed;
             Failed = failed;
+            ImportedMap = importedMap;
         }
     }
 }

@@ -23,7 +23,11 @@ namespace StarPlan
             internal Color Color;
             internal float Started, Duration, PropDuration, Radius, Width, LastSample;
             internal int Revision, Tick, Samples, HistoryNext;
-            internal bool AttachLaunch;
+            internal bool AttachLaunch, Travelling, Seen;
+            internal long SightTick;
+            internal Vector3 TravelEnd;
+            internal float TravelArc, InitialTravel, LastArc, NextArc;
+            internal BattlePlayEvent PendingSound;
             internal readonly Vector3[] History = new Vector3[ParticleLimit];
             internal Transform Prop;
         }
@@ -145,6 +149,16 @@ namespace StarPlan
             var spec = shot.Visual;
             if (!shader || Parse(spec?.Kind) != Kind.Projectile) return false;
             Track(shot.Id, spec, shot.Owner, Kind.Projectile, shot.Position, shot.Direction, 0, shot.Width);
+            if (spec.Height is float arc && arc > 0)
+            {
+                var effect = moving[shot.Id];
+                float remaining = shot.Remaining;
+                if (effect.InitialTravel <= 0)
+                    effect.InitialTravel = remaining;
+                float progress = Mathf.Clamp01(1 - remaining / Mathf.Max(.01f, effect.InitialTravel));
+                effect.LastArc = effect.NextArc;
+                effect.NextArc = 4 * progress * (1 - progress) * arc * .01f;
+            }
             return true;
         }
 
@@ -163,7 +177,8 @@ namespace StarPlan
             {
                 moving[id] = effect = Take(spec, source, null, kind, point, facing, radius);
                 effect.Width = Mathf.Max(0, width) * .01f;
-                effect.AttachLaunch = kind == Kind.Projectile && source != null && spec.Attach != null && spec.Attach != "ground";
+                effect.AttachLaunch = kind == Kind.Projectile && source != null && trial.Visible(source) &&
+                    spec.Attach != null && spec.Attach != "ground";
             }
             effect.From = effect.Position;
             effect.Position = point;
@@ -204,12 +219,16 @@ namespace StarPlan
             effect.Source = source;
             effect.Target = target;
             effect.Kind = kind;
-            effect.Color = spec.Color != null && ColorUtility.TryParseHtmlString(spec.Color, out var color) ? color :
+            effect.Color = spec.Color == "team" && source != null ? source.Team switch
+            {
+                0 => (Color)StarTheme.Blue, 1 => (Color)StarTheme.Red, _ => (Color)StarTheme.Title
+            } : spec.Color != null && ColorUtility.TryParseHtmlString(spec.Color, out var color) ? color :
                 trial.VfxColor(source, spec.Kind ?? "", new Color32(246, 210, 125, 255));
             effect.Position = effect.From = position;
             effect.LaunchPosition = position;
             effect.LaunchOffset = Vector3.zero;
             effect.AttachLaunch = false;
+            effect.SightTick = long.MinValue;
             effect.Direction = Direction(facing);
             effect.Radius = Mathf.Max(0, radius) * .01f;
             effect.Width = 0;
@@ -217,6 +236,9 @@ namespace StarPlan
             effect.Duration = effect.PropDuration = 0;
             effect.Samples = effect.HistoryNext = 0;
             effect.LastSample = float.NegativeInfinity;
+            effect.Travelling = false;
+            effect.InitialTravel = effect.LastArc = effect.NextArc = 0;
+            effect.PendingSound = null;
             return effect;
         }
 
@@ -246,26 +268,76 @@ namespace StarPlan
                     effect.AttachLaunch = false;
                 }
                 at += effect.LaunchOffset * Mathf.Clamp01(1 - Vector3.Distance(effect.LaunchPosition, at) / 2f);
+                at += Vector3.up * Mathf.Lerp(effect.LastArc, effect.NextArc, fraction);
                 if (InView(at)) Draw(effect, at, now - effect.Started, 0, true);
             }
             for (int i = active.Count - 1; i >= 0; i--)
             {
                 var effect = active[i];
                 float elapsed = now - effect.Started;
+                if (elapsed < 0) continue;
+                if (effect.PendingSound != null)
+                {
+                    if (trial.IsEffectVisible(effect.Source, effect.PendingSound.Position))
+                        trial.PlaySound(effect.PendingSound);
+                    effect.PendingSound = null;
+                }
                 if (elapsed >= Mathf.Max(effect.Duration, effect.PropDuration))
                 {
                     Release(effect);
                     active.RemoveAt(i);
                     continue;
                 }
-                if (effect.Prop) AnimateProp(effect, elapsed);
-                if (effect.Kind == Kind.None || elapsed >= effect.Duration) continue;
-                var at = Center(effect);
+                bool visible = ActiveVisible(effect);
+                if (effect.Prop)
+                {
+                    if (effect.Prop.gameObject.activeSelf != visible) effect.Prop.gameObject.SetActive(visible);
+                    if (visible || elapsed >= effect.PropDuration) AnimateProp(effect, elapsed);
+                }
+                if (!visible || effect.Kind == Kind.None || elapsed >= effect.Duration) continue;
+                float progress = Mathf.Clamp01(elapsed / effect.Duration);
+                var at = effect.Travelling
+                    ? Vector3.Lerp(effect.Position, effect.TravelEnd, progress) + Vector3.up * (4 * progress * (1 - progress) * effect.TravelArc)
+                    : Center(effect);
+                if (effect.Travelling && !trial.IsEffectVisible(effect.Source, TrainingWorld.PackPoint(at)))
+                {
+                    effect.Samples = effect.HistoryNext = 0;
+                    continue;
+                }
                 if (InView(at) || effect.Kind == Kind.Beam && effect.Target != null &&
                     InView(trial.VfxAnchor(effect.Target, "chest")))
-                    Draw(effect, at, elapsed, Mathf.Clamp01(elapsed / effect.Duration), false);
+                    Draw(effect, at, elapsed, progress, effect.Travelling);
             }
             foreach (var batch in batches.Values) batch.Flush();
+        }
+
+        bool ActiveVisible(Effect effect)
+        {
+            long tick = trial.Session.Tick;
+            if (effect.SightTick == tick) return effect.Seen;
+            effect.SightTick = tick;
+            BattleActor attached = null;
+            if (effect.Spec.Attach != "ground")
+            {
+                switch (effect.Kind)
+                {
+                    case Kind.DashTrail:
+                    case Kind.Slash:
+                    case Kind.Aura:
+                    case Kind.Beam:
+                        attached = effect.Source;
+                        break;
+                    default:
+                        if (effect.Spec.Attach != null || effect.Kind == Kind.Shield ||
+                            effect.Kind == Kind.HealSparkle || effect.Kind == Kind.StunStars)
+                            attached = effect.Target ?? effect.Source;
+                        break;
+                }
+            }
+            effect.Seen = (attached == null || trial.Visible(attached)) &&
+                (effect.Kind != Kind.Beam || effect.Target == null || trial.Visible(effect.Target)) &&
+                trial.IsEffectVisible(effect.Source, TrainingWorld.PackPoint(effect.Position));
+            return effect.Seen;
         }
 
         bool InView(Vector3 pos)
@@ -407,7 +479,7 @@ namespace StarPlan
                 }
                 effect.Prop = prop;
                 AnimateProp(effect, Time.time - effect.Started);
-                prop.gameObject.SetActive(true);
+                prop.gameObject.SetActive(ActiveVisible(effect));
             }
             catch (Exception error)
             {

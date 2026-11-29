@@ -48,3 +48,7 @@ magicResist = 1.8
 lantern = #92F4DA
 projectile = #92F4DA
 area = #92F4DA
+
+[Portrait]
+splash = splash.png
+splashFocus = 0.63, 0.35

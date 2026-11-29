@@ -12,11 +12,12 @@ namespace StarPlan
     internal sealed class StarCodexView : IDisposable
     {
         static readonly string[] Slots = { "Q", "W", "E", "R" };
-        readonly Action<HeroPack, SkinPack> background;
+        readonly Action<HeroPack, SkinPack, bool> background;
         readonly RectTransform root, rows, details, previewHost;
         readonly ScrollRect list;
         readonly Text title, listTitle;
         readonly StarHeroPreview preview;
+        readonly CombatTooltip combatTooltip;
         readonly HeroPortraits portraits;
         readonly Dictionary<ContentPack, Image> listSurfaces = new Dictionary<ContentPack, Image>();
         readonly Dictionary<string, Task<Texture2D>> textures = new Dictionary<string, Task<Texture2D>>(PackFiles.NameComparer);
@@ -27,7 +28,7 @@ namespace StarPlan
 
         internal bool IsOpen => root.gameObject.activeSelf;
 
-        internal StarCodexView(Transform parent, Action onBack, Action<HeroPack, SkinPack> onBackground, HeroPortraits portraits)
+        internal StarCodexView(Transform parent, Action onBack, Action<HeroPack, SkinPack, bool> onBackground, HeroPortraits portraits)
         {
             background = onBackground;
             this.portraits = portraits;
@@ -61,6 +62,7 @@ namespace StarPlan
             details = StarTheme.Node(panel, "Codex details", 0, 0, 1, 1);
             previewHost = StarTheme.Node(panel, "Codex hero turntable", .02f, .18f, .57f, .786f);
             preview = new StarHeroPreview(previewHost, true);
+            combatTooltip = CombatTooltip.Create(root, StarTheme.BodyFont);
             root.gameObject.SetActive(false);
         }
 
@@ -144,16 +146,21 @@ namespace StarPlan
             Clear(details);
             Highlight(hero);
             previewHost.gameObject.SetActive(hero != null);
-            preview.Set(hero, skin);
+            preview.Set(hero, skin, portraits);
             if (hero == null)
             {
                 Empty("还没有可以查看的英雄。");
                 if (choosingBackground)
-                    DetailButton("使用默认背景", .73f, .858f, .945f, .94f, () => background(null, null), false);
+                    DetailButton("使用默认背景", .73f, .858f, .945f, .94f, () => background(null, null, false), false);
                 return;
             }
 
             Label(details, "Hero name", hero.Name, 42, .05f, .048f, .92f, .137f, StarTheme.Title, heading: true);
+            if (skin?.Cube != true && (skin?.ModelPath ?? hero.ModelPath) != null)
+            {
+                DetailButton("立绘", .17f, .79f, .295f, .844f, () => preview.Set(hero, skin, portraits), false);
+                DetailButton("3D 模型", .312f, .79f, .437f, .844f, () => preview.Set(hero, skin), false);
+            }
             RoleBadges(hero);
             var skills = StarTheme.Node(details, "Hero skill list", .588f, .219f, .955f, .799f);
             StarTheme.PanelImage(skills, new Color32(10, 13, 46, 172));
@@ -193,8 +200,11 @@ namespace StarPlan
             }
             if (choosingBackground)
             {
-                DetailButton("使用默认背景", .579f, .858f, .75f, .942f, () => background(null, null), false);
-                DetailButton("设为背景", .773f, .858f, .95f, .942f, () => background(hero, skin), true);
+                DetailButton("默认星云", .55f, .858f, .678f, .942f, () => background(null, null, false), false);
+                bool hasSplash = hero.SplashFor(skin) != null;
+                DetailButton("3D 模型", .691f, .858f, .817f, .942f, () => background(hero, skin, false), !hasSplash);
+                if (hasSplash)
+                    DetailButton("立绘铺满", .83f, .858f, .956f, .942f, () => background(hero, skin, true), true);
             }
         }
 
@@ -213,9 +223,13 @@ namespace StarPlan
         }
 
         void SkillRow(RectTransform container, string slot, BattleSkill skill)
-            => SkillRow(container, slot, skill?.DisplayName, skill?.Description, skill?.IconPath);
+        {
+            var row = SkillRow(container, slot, skill?.DisplayName, skill?.Description, skill?.IconPath);
+            if (skill != null)
+                combatTooltip.Bind(row, () => CombatDescriptions.Skill(selectedHero?.Battle, skill, slot, 1));
+        }
 
-        void SkillRow(RectTransform container, string slot, string name, string explanation, string icon)
+        RectTransform SkillRow(RectTransform container, string slot, string name, string explanation, string icon)
         {
             var row = StarTheme.Node(container, "Skill " + slot, 0, 0, 1, 1);
             bool description = !string.IsNullOrWhiteSpace(explanation);
@@ -250,6 +264,7 @@ namespace StarPlan
             else
                 Label(row, "Skill description placeholder", "未写技能说明", 18, .166f,
                     (named ? 43 : 9) / rowHeight, .958f, 1 - 9 / rowHeight, StarTheme.Muted);
+            return row;
         }
 
         ScrollRect Skins(HeroPack hero, SkinPack skin)

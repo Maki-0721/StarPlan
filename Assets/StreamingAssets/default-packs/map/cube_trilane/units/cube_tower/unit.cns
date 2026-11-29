@@ -24,3 +24,32 @@ exp = 50
 scale = 2.95
 sharedModel = models/tower.glb
 teamGlow = pale
+
+[AttackVisual]
+launch = PresentationStrike
+impact = PresentationImpact
+flight = 0.24
+
+[Effect PresentationStrike]
+type = play
+vfx = projectile
+vfxColor = team
+vfxWidth = 40
+vfxRadius = 81
+vfxTime = 0.23
+vfxCount = 7
+sound = tower_shot
+soundVolume = 0.7
+vfxAttach = chest
+vfxTrailLength = 220
+
+[Effect PresentationImpact]
+type = play
+vfx = impact
+vfxColor = team
+vfxRadius = 81
+vfxTime = 0.19
+vfxCount = 7
+vfxAttach = ground
+sound = hit_magic
+soundVolume = 0.58

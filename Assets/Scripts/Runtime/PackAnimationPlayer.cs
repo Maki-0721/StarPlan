@@ -67,12 +67,59 @@ namespace StarPlan
             internal readonly Animation Animation;
             internal readonly List<Clip> Clips = new List<Clip>();
             internal readonly Dictionary<string, string> Resolved = new Dictionary<string, string>(PackFiles.NameComparer);
+            internal readonly Transform UpperBody;
+            internal string LoopName;
+            internal AnimationState Action;
+            internal HumanoidMotions.Archery Bow;
+            internal bool Mixed, Fading;
 
-            internal Track(Animation animation)
+            internal Track(Animation animation, bool useHumanoid)
             {
                 Animation = animation;
+                Animation.animatePhysics = false;
+                if (useHumanoid)
+                {
+                    Animation.cullingType = AnimationCullingType.AlwaysAnimate;
+                    var bones = animation.GetComponentsInChildren<Transform>(true);
+                    UpperBody = bones.FirstOrDefault(bone => NormalBone(bone.name) == "waist") ??
+                        bones.FirstOrDefault(bone => NormalBone(bone.name) == "spine") ??
+                        bones.FirstOrDefault(bone => NormalBone(bone.name) is "spine01" or "spine1");
+                }
                 foreach (AnimationState state in animation)
                     if (!state.name.StartsWith(HumanoidMotions.ClipPrefix, StringComparison.Ordinal)) Clips.Add(new Clip(state.name));
+            }
+
+            static string NormalBone(string name) =>
+                name.Substring(name.LastIndexOf(':') + 1).ToLowerInvariant().Replace("_", "").Replace("-", "");
+
+            internal AnimationState ActionState(string source)
+            {
+                string alias = "__StarPlan.Action." + source;
+                var state = Animation[alias];
+                if (state != null) return state;
+                Animation.AddClip(Animation[source].clip, alias);
+                state = Animation[alias];
+                state.layer = 1;
+                state.wrapMode = WrapMode.ClampForever;
+                return state;
+            }
+
+            internal void SetMixing(bool upperOnly)
+            {
+                if (Action == null || !UpperBody || Mixed == upperOnly) return;
+                if (upperOnly) Action.AddMixingTransform(UpperBody, true);
+                else Action.RemoveMixingTransform(UpperBody);
+                Mixed = upperOnly;
+            }
+
+            internal void ClearAction()
+            {
+                if (Action == null) return;
+                SetMixing(false);
+                Animation.Stop(Action.name);
+                Action = null;
+                Bow = default;
+                Fading = false;
             }
 
             internal string Named(string name)
@@ -107,9 +154,14 @@ namespace StarPlan
             }
         }
 
+        const float BlendSeconds = .14f;
         readonly Track[] tracks;
         readonly IReadOnlyDictionary<string, string> hero, skin;
+        readonly float nominalRunSpeed;
+        readonly ArcheryPresentation archery;
         string priorAction, priorPreferred;
+        Vector2 aim;
+        bool dying, released;
         float until;
 
         internal PackAnimationPlayer(Transform model, IReadOnlyDictionary<string, string> hero,
@@ -120,22 +172,65 @@ namespace StarPlan
             var animations = model.GetComponentsInChildren<Animation>(true);
             if (useHumanoid && HumanoidMotions.Attach(model, animations.FirstOrDefault(), centerYaw, hero, skin) is Animation motion &&
                 animations.Length == 0) animations = new[] { motion };
-            tracks = animations.Select(animation => new Track(animation)).ToArray();
+            tracks = animations.Select(animation => new Track(animation, useHumanoid)).ToArray();
+            nominalRunSpeed = Mathf.Max(.35f, ActorVisualBounds.ReadoutHeight(model, model.position.y, 1.85f) * 1.8f);
+            if (useHumanoid && tracks.Any(track => track.Animation.Cast<AnimationState>().Any(state =>
+                HumanoidMotions.BowFor(state.name).Valid)))
+                archery = new ArcheryPresentation(model);
         }
 
         internal bool Busy => Time.time < until;
+        internal Vector2 Aim => Busy ? aim : Vector2.zero;
 
         internal void Reset()
         {
             until = 0;
+            aim = Vector2.zero;
             priorAction = priorPreferred = null;
+            foreach (var track in tracks) track.ClearAction();
+            archery?.Hide();
         }
 
-        internal void Move(BattleState form, bool run) => Loop(run ? "run" : "idle", run ? form?.Run : form?.Idle);
+        internal void Move(BattleState form, float metresPerSecond)
+        {
+            bool run = metresPerSecond > .035f;
+            if (!Busy)
+            {
+                foreach (var track in tracks) track.ClearAction();
+                archery?.Hide();
+            }
+            Loop(run ? "run" : "idle", run ? form?.Run : form?.Idle);
+            foreach (var track in tracks)
+            {
+                if (run && track.LoopName != null)
+                    track.Animation[track.LoopName].speed = Mathf.Clamp(metresPerSecond / nominalRunSpeed, .14f, 2.65f);
+                if (track.Action == null) continue;
+                if (track.Bow.Valid && !released && track.Action.time >= track.Bow.Release)
+                {
+                    // The cast's authored release signal and projectile launch share one battle tick.
+                    track.Action.time = Mathf.Max(0, track.Bow.Release - .0001f);
+                    track.Action.speed = 0;
+                }
+                if (track.Fading || dying || Time.time < until - BlendSeconds) continue;
+                track.Animation.Blend(track.Action.name, 0, BlendSeconds);
+                track.Fading = true;
+            }
+        }
+
+        internal void RenderAccessories()
+        {
+            if (archery == null || !Busy) return;
+            foreach (var track in tracks)
+            {
+                if (track.Action == null || !track.Bow.Valid) continue;
+                archery.Render(track.Bow, track.Action.time, track.Action.weight, released);
+                return;
+            }
+        }
 
         internal void Loop(string action, string preferred = null, bool preview = false)
         {
-            if (Busy || action == priorAction && preferred == priorPreferred) return;
+            if (action == priorAction && preferred == priorPreferred) return;
             priorAction = action;
             priorPreferred = preferred;
             foreach (var track in tracks)
@@ -143,35 +238,63 @@ namespace StarPlan
                 string name = Resolve(track, preferred) ?? Resolve(track, action) ?? Resolve(track, "idle");
                 if (name == null) continue;
                 var motion = track.Animation;
+                track.LoopName = name;
+                motion[name].speed = 1;
                 motion[name].wrapMode = WrapMode.Loop;
                 if (preview)
                 {
-                    motion.cullingType = AnimationCullingType.AlwaysAnimate;
                     motion.Play(name);
                     motion.Sample();
                 }
-                else if (!motion.IsPlaying(name)) motion.CrossFade(name, .12f);
+                else if (!motion.IsPlaying(name)) motion.CrossFade(name, BlendSeconds, PlayMode.StopSameLayer);
             }
         }
 
-        internal void Play(string action)
+        internal void Play(string action, Vector2 direction = default)
         {
             if (string.IsNullOrWhiteSpace(action)) return;
+            if (PackFiles.NameComparer.Equals(action, "releaseBow"))
+            {
+                ReleaseBow();
+                return;
+            }
+
+            bool upperBody = PackFiles.NameComparer.Equals(action, "attack");
             float duration = 0;
             foreach (var track in tracks)
             {
-                string name = Resolve(track, action);
-                if (name == null) continue;
-                var motion = track.Animation;
-                var state = motion[name];
-                state.wrapMode = WrapMode.Once;
-                motion.CrossFade(name, .08f);
+                string source = Resolve(track, action);
+                if (source == null) continue;
+                track.SetMixing(false);
+                var state = track.ActionState(source);
+                track.Action = state;
+                track.SetMixing(upperBody);
+                track.Bow = HumanoidMotions.BowFor(source);
+                track.Fading = false;
                 state.time = 0;
+                state.speed = 1;
+                track.Animation.CrossFade(state.name, BlendSeconds, PlayMode.StopSameLayer);
                 duration = Mathf.Max(duration, state.length);
             }
-            if (duration == 0) return;
-            priorAction = priorPreferred = null;
+            if (duration <= 0) return;
+            dying = PackFiles.NameComparer.Equals(action, "death");
+            aim = direction;
+            released = false;
             until = Time.time + duration;
+            archery?.Hide();
+        }
+
+        void ReleaseBow()
+        {
+            if (released || !Busy) return;
+            foreach (var track in tracks)
+            {
+                if (track.Action == null || !track.Bow.Valid) continue;
+                track.Action.time = track.Bow.Release;
+                track.Action.speed = 1;
+                until = Mathf.Max(until, Time.time + track.Action.length - track.Bow.Release);
+            }
+            released = true;
         }
 
         internal void Hit()

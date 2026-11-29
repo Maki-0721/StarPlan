@@ -172,12 +172,18 @@ namespace StarPlan
 
         public float Stat(string name) => ReadStat(name, null);
 
-        internal float ReadStat(string name, List<BattleRun> snapshotRuns)
+        internal float BaseStat(string name)
         {
             if (!baseStats.TryGetValue(name, out float value)) value = Default(name);
             if (Book?.Defense != null && Book.Defense.TryGet(name, out float defense)) value = defense;
             if (Hero != null && Book != null && Book.Growth.TryGetValue(name, out float growth) &&
                 baseStats.TryGetValue("level", out float level)) value += growth * Mathf.Max(0, level - 1);
+            return value;
+        }
+
+        internal float ReadStat(string name, List<BattleRun> snapshotRuns)
+        {
+            float value = BaseStat(name);
             if (snapshotRuns == null)
             {
                 foreach (var run in Runs()) value = ReadRunDefense(run, name, value);

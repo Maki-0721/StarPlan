@@ -1,0 +1,31 @@
+; 「领域」的人机逻辑；format 从同包 hero.cns 继承。
+; 距离均采用 100 = 1 米；推荐同时演示公用和专属装备。
+
+[Difficulty]                   ; 可选；不写就只有一种难度
+levels = easy, hard
+easy.reaction = 0.5            ; 简单档反应时间，秒
+easy.mistake = 20              ; 简单档失误率，百分之几
+hard.reaction = 0
+hard.mistake = 0
+
+[Behavior]
+keepDistance = 500             ; 希望离敌人 5 米，即 500 单位
+retreatHealth = 25             ; 血量低于 25% 就撤
+dodge = 80                     ; 躲技能概率，百分之几
+
+[Strategy]
+helpLane = 60                  ; 帮其他路队友的意愿
+helpRange = 3000               ; 30 米以内才去帮
+farm = 40
+push = 50
+objective = 70
+
+[SkillOrder]
+order = Q                      ; 本测试包只有 Q，不引用未定义技能
+
+[Combo 1]
+trigger = distance <= 600      ; 敌人在 6 米以内时尝试连招
+use = Q, attack
+
+[Build]
+items = cube_health, cube_field:cube_attack, cube_combined

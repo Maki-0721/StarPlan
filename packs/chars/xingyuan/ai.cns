@@ -9,13 +9,13 @@ hard.mistake = 3
 
 [Behavior]
 keepDistance = 120
-retreatHealth = 24
+retreatHealth = 32
 dodge = 52
 
 [Strategy]
 helpLane = 82
 helpRange = 1900
-farm = 34
+farm = 60
 push = 72
 objective = 73
 
@@ -25,10 +25,14 @@ order = E, Q, W, Q, Q, R, Q, E, Q, E, R, E, E, W, W, R, W, W
 [Build]
 items = cube_health, cube_attack, cube_combined, cube_passive
 
-[Combo Engage]
-trigger = distance >= 220 && distance <= 440 && cooldownE <= 0
-use = E, W, Q, attack
-
 [Combo Hold]
 trigger = distance <= 200 && self.healthPercent <= 60 && cooldownR <= 0
 use = R, W, Q
+
+[Combo CloseTaunt]
+trigger = distance <= 275 && cooldownW <= 0 && self.mana >= 55
+use = W
+
+[Combo Engage]
+trigger = distance >= 265 && distance <= 440 && cooldownE <= 0
+use = E, Q, W, attack

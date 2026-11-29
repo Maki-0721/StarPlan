@@ -38,6 +38,7 @@ vfxColor = #F7D98E
 vfxWidth = 32
 vfxTrailLength = 146
 vfxCount = 6
+vfxAttach = hand_r
 
 [Effect Basic.hit]
 type = damage
@@ -102,6 +103,7 @@ vfx = beam
 vfxColor = #FFEAA7
 vfxWidth = 21
 vfxTime = 0.33
+vfxAttach = hand_r
 vfxOpacity = 0.72
 
 [Skill W]

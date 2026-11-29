@@ -28,7 +28,8 @@ namespace StarPlan
         const string Model = "scale material hide weaponNode yaw portraitYaw";
 
         static readonly Dictionary<string, string> Character = Create(
-            ("Role", "role"), ("Model", Model), ("Animation", "idle run attack shoot slash cast skill1 skill2 skill3 skill4 hit death"),
+            ("Role", "role"), ("Portrait", "splash splashFocus"), ("Model", Model),
+            ("Animation", "idle run attack shoot slash cast skill1 skill2 skill3 skill4 hit death"),
             ("Defense", Defense), ("Skill", Skill), ("Attack", Skill),
             ("State", "effects time anim idle run show hide name desc icon " + Defense),
             ("Effect", Effect + " " + string.Join(" ", BattleVfxSpec.Numbers)),
@@ -46,11 +47,12 @@ namespace StarPlan
             ("Lane", "path"), ("Wave", "lanes units first interval spawnDistance spacing"),
             ("WaveVariant", "units teamA teamB every when enemyStructureDestroyed"),
             ("Tower", "unit team position yaw protectsCrystal waveDefense lane visualWidth"),
-            ("Camp", "position monsters positions yaw firstSpawn respawn"));
+            ("Camp", "position monsters positions yaw firstSpawn respawn"), ("Brush", "rects"));
 
         static readonly Dictionary<string, string> Unit = Create(
             ("Model", "scale teamGlow sharedModel"), ("Skill", Skill + " trigger damage"), ("Range", "sight attack leash"),
             ("Motion", "bob period sway runLean attackLean attackCrouch attackLunge"),
+            ("AttackVisual", "launch impact arc flight"),
             ("AI", "mode target helpCamp returnHeal"),
             ("Reward", "gold exp goldGrowth goldCap teamGold teamExp teamGoldGrowth teamGoldCap teamEffect killerEffect"));
 
@@ -63,7 +65,7 @@ namespace StarPlan
             ("Maps", "allow tag"), ("Pick", "mode"), ("Win", "by kills time"));
 
         static readonly HashSet<string> NamedSections = new HashSet<string>(
-            "State Effect Skill Attack Summon Item Active Passive Box Lane Tower Camp Wave Combo Element Desktop".Split(' '), Names);
+            "State Effect Skill Attack Summon Item Active Passive Box Lane Tower Camp Brush Wave Combo Element Desktop".Split(' '), Names);
         const string Layout = "anchor x y w h fontSize visible text textColor color image";
 
         internal static string Group(string section)
@@ -117,7 +119,7 @@ namespace StarPlan
                 if (kind != "skin" && (Is("Stats") || Is("Growth") || Is("GrowthCap"))) return Stats;
                 if (kind != "unit" || !Unit.TryGetValue(group, out keys))
                 {
-                    if (kind != "skin" || Is("Model") || Is("Animation")) Character.TryGetValue(group, out keys);
+                    if (kind != "skin" || Is("Model") || Is("Animation") || Is("Portrait")) Character.TryGetValue(group, out keys);
                 }
             }
             return keys?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
@@ -133,6 +135,7 @@ namespace StarPlan
                 if (Names.Equals(group, "Tower")) return new[] { "unit", "team", "position" };
                 if (Names.Equals(group, "Camp")) return new[] { "position" };
                 if (Names.Equals(group, "Lane")) return new[] { "path" };
+                if (Names.Equals(group, "Brush")) return new[] { "rects" };
             }
             return Array.Empty<string>();
         }

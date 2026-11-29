@@ -1,0 +1,9 @@
+[Stats]
+maxHealth = 100
+
+[Info]
+format = 1
+id = cube_health
+name = 方块生命材料
+icon = icon.png
+price = 200

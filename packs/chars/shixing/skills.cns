@@ -15,8 +15,13 @@ state = Bow
 time = 0.24
 anim = attack
 
+[Effect Bow.release]
+trigger = time >= 0.20
+type = play
+anim = releaseBow
+
 [Effect Bow.shot]
-trigger = time >= 0.15
+trigger = time >= 0.20
 type = projectile
 speed = 2100
 range = 665
@@ -90,8 +95,13 @@ state = Arrow
 time = 0.24
 anim = skill1
 
+[Effect Arrow.release]
+trigger = time >= 0.20
+type = play
+anim = releaseBow
+
 [Effect Arrow.shot]
-trigger = time >= 0.12
+trigger = time >= 0.20
 type = projectile
 sound = arrow_glint
 soundVolume = 0.83
@@ -228,6 +238,11 @@ state = Rain
 [State Rain]
 time = 0.42
 anim = skill4
+
+[Effect Rain.release]
+trigger = time >= 0.28
+type = play
+anim = releaseBow
 
 [Effect Rain.area]
 trigger = time >= 0.28

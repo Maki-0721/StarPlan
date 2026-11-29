@@ -48,3 +48,7 @@ area = #BE8FF2
 hunt_pounce = #B087E5
 hunt_rend = #D6A4F5
 hunt_moon = #BE8FF2
+
+[Portrait]
+splash = splash.png
+splashFocus = 0.70, 0.37

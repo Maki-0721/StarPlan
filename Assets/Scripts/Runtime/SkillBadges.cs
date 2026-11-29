@@ -66,6 +66,9 @@ namespace StarPlan
             for (int i = 0; i < skills.Length; i++)
             {
                 string key = Keys[i];
+                string binding = DesktopOptions.Label(GameplayBindings.Skill(i));
+                skills[i].Fallback.text = binding;
+                skills[i].Key.text = binding;
                 int rank = actor.SkillRank(key);
                 var skill = actor.Skill(key);
                 float cost = skill?.CostAt(rank) ?? 0;

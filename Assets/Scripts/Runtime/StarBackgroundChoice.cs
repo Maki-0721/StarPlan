@@ -11,13 +11,15 @@ namespace StarPlan
 
         internal string HeroId { get; }
         internal string SkinId { get; }
+        internal bool UseSplash { get; }
         readonly bool automatic;
 
-        StarBackgroundChoice(string hero, string skin, bool automatic = false)
+        StarBackgroundChoice(string hero, string skin, bool automatic = false, bool useSplash = false)
         {
             HeroId = hero;
             SkinId = skin;
             this.automatic = automatic;
+            UseSplash = useSplash;
         }
 
         internal static StarBackgroundChoice Load(string path)
@@ -27,7 +29,8 @@ namespace StarPlan
             {
                 string[] lines = File.ReadAllLines(path);
                 return lines.Length == 0 || string.IsNullOrWhiteSpace(lines[0]) ? Nebula :
-                    new StarBackgroundChoice(lines[0], lines.Length > 1 && lines[1].Length > 0 ? lines[1] : null);
+                    new StarBackgroundChoice(lines[0], lines.Length > 1 && lines[1].Length > 0 ? lines[1] : null,
+                        useSplash: lines.Length > 2 && lines[2] == "splash");
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
@@ -35,19 +38,19 @@ namespace StarPlan
             }
         }
 
-        internal static StarBackgroundChoice From(HeroPack hero, SkinPack skin) =>
-            hero == null ? Nebula : new StarBackgroundChoice(hero.Id, skin?.Id);
+        internal static StarBackgroundChoice From(HeroPack hero, SkinPack skin, bool useSplash = false) =>
+            hero == null ? Nebula : new StarBackgroundChoice(hero.Id, skin?.Id, useSplash: useSplash);
 
-        internal static StarBackgroundChoice Save(string path, HeroPack hero, SkinPack skin)
+        internal static StarBackgroundChoice Save(string path, HeroPack hero, SkinPack skin, bool useSplash = false)
         {
-            var choice = From(hero, skin);
+            var choice = From(hero, skin, useSplash);
             path = Path.GetFullPath(path);
             string folder = Path.GetDirectoryName(path);
             Directory.CreateDirectory(folder);
             string temporary = Path.Combine(folder, ".background-" + Guid.NewGuid().ToString("N"));
             try
             {
-                File.WriteAllLines(temporary, new[] { choice.HeroId ?? "", choice.SkinId ?? "" });
+                File.WriteAllLines(temporary, new[] { choice.HeroId ?? "", choice.SkinId ?? "", choice.UseSplash ? "splash" : "" });
                 if (File.Exists(path)) File.Replace(temporary, path, null);
                 else File.Move(temporary, path);
             }

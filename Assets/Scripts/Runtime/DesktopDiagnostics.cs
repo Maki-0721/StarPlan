@@ -44,7 +44,7 @@ namespace StarPlan
 
         void Initialize()
         {
-            string folder = Path.Combine(ApplicationDirectory, "logs");
+            string folder = Path.Combine(SelfTestConfig.Current?.RunDirectory ?? ApplicationDirectory, "logs");
             try
             {
                 Directory.CreateDirectory(folder);

@@ -11,7 +11,6 @@ namespace StarPlan
 {
     internal sealed partial class StarPlanApp : MonoBehaviour
     {
-        static readonly KeyCode[] SkillKeys = { KeyCode.Q, KeyCode.W, KeyCode.E, KeyCode.R };
         static readonly string[] SkillSlots = { "Q", "W", "E", "R" };
         readonly List<PackDiagnostic> notes = new List<PackDiagnostic>();
         readonly TrialOrders orders = new TrialOrders();
@@ -28,7 +27,7 @@ namespace StarPlan
         SkinPack skin;
         MapPack map;
         DummySettings dummy = new DummySettings(1400, 0, 0);
-        string desktopPreference;
+        string desktopPreference, heroSourcePath;
         bool working;
         Vector2 move;
 
@@ -52,7 +51,7 @@ namespace StarPlan
             string storageDirectory = Application.isEditor
                 ? Directory.GetParent(applicationDirectory)?.FullName ?? applicationDirectory
                 : applicationDirectory;
-            string state = Path.Combine(storageDirectory, ".starplan-data");
+            string state = SelfTestConfig.Current?.StateDirectory ?? Path.Combine(storageDirectory, ".starplan-data");
             catalog = new PackCatalog(Path.Combine(state, "assets"),
                 Path.Combine(Application.streamingAssetsPath, "default-packs"));
             notes.AddRange(catalog.BuiltInMapNotes);
@@ -70,6 +69,7 @@ namespace StarPlan
 
         void Start()
         {
+            if (SelfTestConfig.Requested) StartCoroutine(RunSelfTest());
             var args = Environment.GetCommandLineArgs();
             int index = Array.IndexOf(args, "--packs");
             if (index >= 0 && index + 1 < args.Length)
@@ -125,8 +125,9 @@ namespace StarPlan
                 lobby.PathText = path;
                 PackRefreshResult result = await Task.Run(() => catalog.Refresh(path));
                 Apply(result);
-                if (result.SourceAvailable)
+                if (result.SourceAvailable && !result.ImportedMap)
                 {
+                    heroSourcePath = path;
                     try
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(desktopPreference));
@@ -264,6 +265,7 @@ namespace StarPlan
                 await Task.WhenAll(trial.PrewarmEffectsAsync(), trial.PrewarmSoundsAsync(catalog.Current.Shop));
                 readouts = new BattleReadouts(lobby.BattleMarks, view, lobby.UiFont, world, trial);
                 orders.Clear();
+                ResetCameraInput();
             }
             catch
             {
@@ -336,7 +338,7 @@ namespace StarPlan
             SetWorking(true);
             try
             {
-                string path = lobby.PathText.Trim();
+                string path = heroSourcePath ?? lobby.PathText.Trim();
                 if (string.IsNullOrEmpty(path))
                 {
                     lobby.SetBattleMessage("需要先选一个包根目录。", true);
@@ -388,6 +390,9 @@ namespace StarPlan
             matchShop?.Close();
             readouts?.Dispose();
             readouts = null;
+            orderFeedback = null;
+            rightGesture = false;
+            CancelPendingCast();
             trial?.Dispose();
             trial = null;
             world.Dispose();
@@ -400,6 +405,10 @@ namespace StarPlan
 
         void Update()
         {
+            if (!Input.GetMouseButton(1) || !Application.isFocused) rightGesture = false;
+            DesktopOptions.UpdateDisplayLimit();
+            UpdateFrameReadout();
+            UpdateGameplayCursor();
             if (working) return;
             if (match != null) { UpdateMatch(); return; }
             if (matchView.IsDraft)
@@ -415,8 +424,9 @@ namespace StarPlan
                 if (Input.GetKeyDown(KeyCode.F8)) RestoreLayout();
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (DesktopOptions.Pressed(GameplayBinding.Menu))
             {
+                CancelPendingCast();
                 if (shop.IsOpen) shop.Close();
                 else Leave();
                 return;
@@ -428,40 +438,21 @@ namespace StarPlan
                 move = Vector2.zero;
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.B)) { ToggleShop(); return; }
+            if (DesktopOptions.Pressed(GameplayBinding.Shop))
+            {
+                CancelPendingCast();
+                ToggleShop();
+                return;
+            }
             if (shop.IsOpen) return;
 
+            UpdateBattleCamera();
             move = world.ScreenToGround(new Vector2(
                 Direction(KeyCode.RightArrow) - Direction(KeyCode.LeftArrow),
                 Direction(KeyCode.UpArrow) - Direction(KeyCode.DownArrow)));
             bool pointerOnUi = EventSystem.current && EventSystem.current.IsPointerOverGameObject();
             if (!pointerOnUi && Input.mouseScrollDelta.y != 0) world.Zoom(Input.mouseScrollDelta.y);
-            bool command = !pointerOnUi && Input.GetMouseButtonDown(1);
-            int itemSlot = PressedItemSlot();
-            if (!command && itemSlot == 0 && !SkillKeys.Any(Input.GetKeyDown)) return;
-            Vector2 point = AimPoint(out bool hasGround);
-            Vector2 pointer = Input.mousePosition;
-            if (command) IssueWorldOrder(pointer, point, hasGround);
-            var target = trial.PickTarget(view, pointer, point, false);
-            for (int i = 0; i < SkillKeys.Length; i++)
-                if (Input.GetKeyDown(SkillKeys[i])) trial.Session.QueueSkill(trial.Player, SkillSlots[i], point, target);
-            if (itemSlot != 0) trial.Session.QueueItem(trial.Player, itemSlot, point, target);
-        }
-
-        void IssueWorldOrder(Vector2 pointer, Vector2 point, bool hasGround)
-        {
-            var enemy = trial.PickTarget(view, pointer, point, true);
-            if (enemy != null && trial.Session.CanAttackTarget(trial.Player, enemy)) orders.Enemy(enemy);
-            else if (hasGround) orders.Ground(point);
-        }
-
-        static int PressedItemSlot()
-        {
-            for (int i = 0; i < 6; i++)
-                if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i)) ||
-                    Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad1 + i)))
-                    return i + 1;
-            return 0;
+            if (!UpdateAbilities(trial.Session, trial.Player, pointerOnUi)) HandleRightButton(pointerOnUi);
         }
 
         Vector2 AimPoint(out bool hasGround)
@@ -509,6 +500,7 @@ namespace StarPlan
 
         void OnDestroy()
         {
+            Cursor.lockState = CursorLockMode.None;
             if (world != null) DisposeTrial();
             codex?.Dispose();
             mainMenu?.Dispose();

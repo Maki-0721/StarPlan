@@ -19,7 +19,7 @@ namespace StarPlan
 
         static readonly HashSet<string> SkinInfoKeys = new HashSet<string>(PackFiles.NameComparer) { "name", "model", "portrait" };
         static readonly HashSet<string> SkinVisualSections = new HashSet<string>(PackFiles.NameComparer)
-        { "Animation", "Texture", "Sound", "Vfx", "Model" };
+        { "Animation", "Texture", "Sound", "Vfx", "Model", "Portrait" };
 
         static readonly string[] AnimationNames =
         { "idle", "run", "attack", "shoot", "slash", "cast", "skill1", "skill2", "skill3", "skill4", "hit", "death" };
@@ -98,7 +98,7 @@ namespace StarPlan
                 VisualMap(document, "Vfx", false), ReadSkins(format), battle,
                 ReadHiddenModelNodes(document) ?? Array.Empty<string>(), ReadHeroMaterial(document), ReadModelScale(document) ?? 1,
                 document.Get("Model", "weaponNode").Value, ReadModelYaw(document) ?? 0,
-                ReadModelYaw(document, "portraitYaw") ?? 0);
+                ReadModelYaw(document, "portraitYaw") ?? 0, ReadSplash(document), ReadSplashFocus(document));
         }
 
         IReadOnlyList<SkinPack> ReadSkins(int format)
@@ -161,7 +161,31 @@ namespace StarPlan
                 modelPath, portrait, ReadAnimations(document, false), VisualMap(document, "Texture", true),
                 VisualMap(document, "Sound", true), VisualMap(document, "Vfx", false), ReadHiddenModelNodes(document),
                 ReadHeroMaterial(document), ReadModelScale(document), document.Get("Model", "weaponNode").Value,
-                ReadModelYaw(document), ReadModelYaw(document, "portraitYaw"));
+                ReadModelYaw(document), ReadModelYaw(document, "portraitYaw"), ReadSplash(document), ReadSplashFocus(document));
+        }
+
+        Vector2? ReadSplashFocus(CnsDocument document)
+        {
+            var field = document.Get("Portrait", "splashFocus");
+            if (string.IsNullOrWhiteSpace(field.Value)) return null;
+            var coordinates = field.Value.Split(',');
+            if (coordinates.Length == 2 && Unit(coordinates[0], out float x) && Unit(coordinates[1], out float y))
+                return new Vector2(x, y);
+            Note(document, field.Line, "[Portrait] splashFocus 须是两个 0 到 1 之间的数，已使用默认裁切");
+            return null;
+
+            static bool Unit(string part, out float value) =>
+                float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && value >= 0 && value <= 1;
+        }
+
+        string ReadSplash(CnsDocument document)
+        {
+            try { return Asset(document, document.Get("Portrait", "splash"), null); }
+            catch (PackReadException error)
+            {
+                Note(document, error.Line, error.Message + "，改用原头像");
+                return null;
+            }
         }
 
         float? ReadModelYaw(CnsDocument document, string key = "yaw")

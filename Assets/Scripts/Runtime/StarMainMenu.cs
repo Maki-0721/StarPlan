@@ -17,14 +17,18 @@ namespace StarPlan
         readonly Text backgroundCaption, readSummary, packageResultTitle;
         readonly StarHeroPreview background;
         readonly RectTransform backgroundHost;
+        readonly SplashBackdrop splashBackdrop;
+        Texture2D splashTexture;
         readonly Action<ModePack> enterMode;
         readonly Dictionary<string, Task<Texture2D>> covers = new Dictionary<string, Task<Texture2D>>(StringComparer.Ordinal);
         readonly Button[] packageActions;
         bool disposed;
+        int backgroundVersion;
 
         internal bool Visible => root.gameObject.activeSelf;
         internal bool PackagePanelOpen => packages.gameObject.activeSelf;
         internal StarHeroPreview Background => background;
+        internal event Action<Texture2D> BackgroundArtChanged;
 
         internal StarMainMenu(Transform parent, Action<ModePack> enter, Action heroes, Action maps,
             Action backgroundPicker, Action resetBackground, Action<string> read, Action pickFolder, Action pickZip,
@@ -43,6 +47,8 @@ namespace StarPlan
             scaler.matchWidthOrHeight = .5f;
             root = surface.GetComponent<RectTransform>();
             StarTheme.PaintBackground(root);
+
+            splashBackdrop = new SplashBackdrop(root);
 
             backgroundHost = StarTheme.Node(root, "Menu background stage", .533f, .135f, .970f, .864f);
             background = new StarHeroPreview(backgroundHost);
@@ -133,6 +139,8 @@ namespace StarPlan
             return false;
         }
 
+        internal bool HandleSettingsCapture() => settingsView.HandleKeyCapture();
+
         internal void SetBusy(bool busy)
         {
             source.interactable = !busy;
@@ -144,11 +152,37 @@ namespace StarPlan
             source.SetTextWithoutNotify(path ?? "");
         }
 
-        internal void SetBackground(HeroPack hero, SkinPack skin)
+        internal void SetBackground(HeroPack hero, SkinPack skin, bool useSplash = false)
         {
+            int request = ++backgroundVersion;
+            SetBackdrop(null);
             background.Set(hero, skin);
-            backgroundCaption.text = hero == null ? "背景：默认星云　更换" :
-                "背景：" + hero.Name + " · " + (skin?.Name ?? "默认皮肤") + "　更换";
+            backgroundCaption.text = hero == null ? "背景样式：默认星云" :
+                "背景样式：3D 模型 · " + (skin?.Name ?? hero.Name);
+            if (useSplash && hero?.SplashFor(skin) is string path) _ = ShowSplash(path, hero.Name, request);
+        }
+
+        async Task ShowSplash(string path, string heroName, int request)
+        {
+            var art = await StarHeroPreview.ReadImage(path);
+            if (!art) return;
+            if (disposed || request != backgroundVersion)
+            {
+                Object.Destroy(art);
+                return;
+            }
+            SetBackdrop(art);
+            backgroundCaption.text = "背景样式：立绘 · " + heroName;
+        }
+
+        void SetBackdrop(Texture2D art)
+        {
+            var previous = splashTexture;
+            splashTexture = art;
+            splashBackdrop.Set(art);
+            background.MenuSplash(art);
+            BackgroundArtChanged?.Invoke(art);
+            if (previous) Object.Destroy(previous);
         }
 
         internal void ShowModes(IReadOnlyList<ModePack> modes)
@@ -343,6 +377,7 @@ namespace StarPlan
         {
             disposed = true;
             background.Dispose();
+            if (splashTexture) Object.Destroy(splashTexture);
             foreach (var task in covers.Values)
                 if (task.Status == TaskStatus.RanToCompletion && task.Result) Object.Destroy(task.Result);
         }

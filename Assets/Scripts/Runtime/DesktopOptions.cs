@@ -8,21 +8,30 @@ namespace StarPlan
     internal sealed class DesktopSettings
     {
         public int width, height;
-        public bool fullscreen;
+        public bool fullscreen, vSync, showFps;
         public int quality = 2;
         public int frameLimit = 60;
         public float master = 1, effects = 1, music = 1, ui = 1;
         public bool damageNumbers = true;
         public bool edgePan = true;
+        public bool confineWindowCursor = true;
         public float cameraSpeed = 1;
+        public bool smartCast = true;
+        public KeyCode[] bindings = GameplayBindings.Defaults();
 
-        internal DesktopSettings Copy() => (DesktopSettings)MemberwiseClone();
+        internal DesktopSettings Copy()
+        {
+            var copy = (DesktopSettings)MemberwiseClone();
+            copy.bindings = (KeyCode[])bindings.Clone();
+            return copy;
+        }
 
         internal void Normalize()
         {
             if (width <= 0 || height <= 0) { width = 0; height = 0; }
             quality = Mathf.Clamp(quality, 0, 2);
-            if (frameLimit != 60 && frameLimit != 120 && frameLimit != -1) frameLimit = 60;
+            if (Array.IndexOf(DesktopOptions.FrameLimits, frameLimit) < 0) frameLimit = 60;
+            bindings = GameplayBindings.Normalize(bindings);
             master = Gain(master);
             effects = Gain(effects);
             music = Gain(music);
@@ -35,16 +44,34 @@ namespace StarPlan
 
     internal static class DesktopOptions
     {
+        internal const int DisplayRefresh = -2;
+        internal static readonly int[] FrameLimits = { 30, 60, 120, 144, 165, 240, -1, DisplayRefresh };
         static readonly string[] QualityNames = { "Low", "Medium", "High" };
         static string file;
         static DesktopSettings current = new DesktopSettings();
+        static string[] bindingLabels = Array.ConvertAll(current.bindings, GameplayBindings.KeyName);
+        static float nextRefreshCheck;
 
         internal static DesktopSettings Copy() => current.Copy();
         internal static float EffectVolume => current.effects;
         internal static float MusicVolume => current.music;
         internal static float UiVolume => current.ui;
         internal static bool EdgePanEnabled => current.edgePan;
+        internal static bool ConfineWindowCursor => current.confineWindowCursor;
         internal static float CameraMoveSpeed => current.cameraSpeed;
+        internal static bool SmartCast => current.smartCast;
+        internal static bool ShowFps => current.showFps;
+        internal static bool Pressed(GameplayBinding action) => GameplayBindings.Pressed(current.bindings, action);
+        internal static string Label(GameplayBinding action) => bindingLabels[(int)action];
+        internal static int DisplayHz => Mathf.Max(1, Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value));
+
+        internal static void UpdateDisplayLimit()
+        {
+            if (current.frameLimit != DisplayRefresh || Time.unscaledTime < nextRefreshCheck) return;
+            nextRefreshCheck = Time.unscaledTime + 1;
+            int rate = DisplayHz;
+            if (Application.targetFrameRate != rate) Application.targetFrameRate = rate;
+        }
 
         internal static void Load(string path)
         {
@@ -95,11 +122,12 @@ namespace StarPlan
         {
             settings.Normalize();
             current = settings;
+            bindingLabels = Array.ConvertAll(current.bindings, GameplayBindings.KeyName);
             int quality = Array.IndexOf(QualitySettings.names, QualityNames[settings.quality]);
             if (quality >= 0 && quality != QualitySettings.GetQualityLevel())
                 QualitySettings.SetQualityLevel(quality, true);
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = settings.frameLimit;
+            QualitySettings.vSyncCount = settings.vSync ? 1 : 0;
+            Application.targetFrameRate = settings.frameLimit == DisplayRefresh ? DisplayHz : settings.frameLimit;
             StarMasterOutput.SetVolume(settings.master);
             BattleReadouts.DamageNumbersEnabled = settings.damageNumbers;
             if (settings.width > 0)

@@ -35,3 +35,33 @@ period = 2.8
 sway = 1.2
 runLean = 6
 attackLean = 8
+
+[AttackVisual]
+launch = PresentationStrike
+impact = PresentationImpact
+flight = 0.32
+arc = 190
+
+[Effect PresentationStrike]
+type = play
+vfx = projectile
+vfxColor = team
+vfxWidth = 34
+vfxRadius = 110
+vfxTime = 0.23
+vfxCount = 6
+sound = attack_shot
+soundVolume = 0.7
+vfxAttach = chest
+vfxTrailLength = 115
+
+[Effect PresentationImpact]
+type = play
+vfx = impact
+vfxColor = team
+vfxRadius = 110
+vfxTime = 0.19
+vfxCount = 6
+vfxAttach = ground
+sound = explosion
+soundVolume = 0.58

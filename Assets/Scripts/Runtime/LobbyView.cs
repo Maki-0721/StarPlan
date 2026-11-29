@@ -20,6 +20,7 @@ namespace StarPlan
         static readonly Color Body = StarTheme.Ink;
         static readonly Color Muted = StarTheme.Muted;
         static readonly Color Error = StarTheme.Red;
+        const float SplashPanelOpacity = .97f;
         static readonly (string Id, string Label)[] Roles =
         {
             ("", "全部"), ("marksman", "射手"), ("fighter", "战士"), ("mage", "法师"),
@@ -46,9 +47,13 @@ namespace StarPlan
         readonly Font font;
         readonly Canvas canvas;
 
-        readonly RectTransform root, roles, characters, maps, portrait, skins, drawer, drawerOutside, logRows, footer;
+        readonly RectTransform root, roles, characters, maps, portrait, skins, drawer, drawerOutside, logRows;
+        readonly Image footerFill;
         readonly RectTransform backgroundHost;
         StarHeroPreview background;
+        readonly SplashBackdrop splashBackdrop;
+        RectTransform heroChart;
+        bool splashVisible;
         Image emptyCircleStar;
         readonly LobbyStars stars;
         readonly Image nebula, launchGlow;
@@ -95,6 +100,7 @@ namespace StarPlan
             nebula = StarTheme.Image(Node(backdrop.Root, "Star cloud", 0, 0, 1, 1), "bg_nebula");
             stars = Node(backdrop.Root, "Stars", 0, 0, 1, 1).gameObject.AddComponent<LobbyStars>();
             backdrop.Label = Label(backdrop.Root, "", 24, Body, TextAnchor.MiddleCenter);
+            splashBackdrop = new SplashBackdrop(root, soften: true);
             var title = NewControl("title", LayoutAnchor.TopLeft, 2.6f, 1.4f, 32, 9.2f);
             title.Label = Label(title.Root, "星计划", 70, Body, TextAnchor.MiddleLeft);
             title.Label.font = StarTheme.TitleFont;
@@ -138,8 +144,8 @@ namespace StarPlan
             mapScroll = Scroll(mapList.Root, "Map cards", .035f, .10f, .965f, .975f);
             maps = mapScroll.content;
 
-            footer = Node(root, "Footer", .02f, .861f, .98f, .985f);
-            Surface(footer, Panel, Border, 50);
+            var footer = Node(root, "Footer", .02f, .861f, .98f, .985f);
+            footerFill = Surface(footer, Panel, Border, 50);
             var pathField = NewControl("pathField", LayoutAnchor.BottomLeft, 3, 3.7f, 26.3f, 6.4f, Background);
             path = pathField.Root.gameObject.AddComponent<InputField>();
             path.targetGraphic = pathField.Fill;
@@ -215,6 +221,14 @@ namespace StarPlan
         {
             background = shared;
             background.CharacterChanged += SyncBackgroundCircle;
+            SyncBackgroundCircle();
+        }
+
+        internal void SetBackgroundArt(Texture2D art)
+        {
+            splashVisible = art;
+            splashBackdrop.Set(art);
+            UpdateSplashPanels();
             SyncBackgroundCircle();
         }
 
@@ -332,12 +346,34 @@ namespace StarPlan
                 }
             }
             nebula.enabled = !backdrop.HasImage && !(backdrop.Override?.Color.HasValue ?? false);
+            UpdateSplashPanels();
             UpdateLabels();
             DrawCharacters();
             DrawMaps();
             DrawPreview();
             UpdateStart();
             if (!results.Root.gameObject.activeSelf) CloseResults();
+        }
+
+        void UpdateSplashPanels()
+        {
+            UpdateSplashPanel(charList);
+            UpdateSplashPanel(preview);
+            UpdateSplashPanel(skinPicker);
+            UpdateSplashPanel(mapList);
+            footerFill.color = SplashPanelColor(Panel);
+        }
+
+        void UpdateSplashPanel(Control control)
+        {
+            if (!control.HasImage && !(control.Override?.Color.HasValue ?? false))
+                control.Fill.color = SplashPanelColor(control.DefaultColor);
+        }
+
+        Color SplashPanelColor(Color color)
+        {
+            if (splashVisible) color.a = SplashPanelOpacity;
+            return color;
         }
 
         internal void SyncScreen()
@@ -509,6 +545,7 @@ namespace StarPlan
             bool hasSelection = selectedHero != null && !randomPick;
             skinPicker.Root.gameObject.SetActive(hasSelection && (skinPicker.Override?.Visible ?? true));
             var display = Square(Node(portrait, "Hero star chart", .075f, .005f, .925f, .824f));
+            heroChart = display;
             StarTheme.Astrolabe(display, roomyInner: true);
             if (!hasSelection)
             {
@@ -545,8 +582,10 @@ namespace StarPlan
 
         void SyncBackgroundCircle()
         {
-            bool show = background?.HasCharacter == true && (selectedHero == null || randomPick);
+            bool selected = selectedHero != null && !randomPick;
+            bool show = !splashVisible && !selected && background?.HasCharacter == true;
             backgroundHost.gameObject.SetActive(show);
+            if (heroChart) heroChart.gameObject.SetActive(!splashVisible || selected);
             if (emptyCircleStar) emptyCircleStar.gameObject.SetActive(!show);
         }
 
@@ -652,6 +691,7 @@ namespace StarPlan
         {
             disposed = true;
             if (background != null) background.CharacterChanged -= SyncBackgroundCircle;
+            splashBackdrop.Dispose();
             foreach (var task in textures.Values)
                 if (task.Status == TaskStatus.RanToCompletion && task.Result) Object.Destroy(task.Result);
 

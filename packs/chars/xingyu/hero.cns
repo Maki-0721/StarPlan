@@ -20,7 +20,7 @@ skill1 = staffbolt
 skill2 = staffburst
 skill3 = staffward
 skill4 = staffvortex
-attack = cast
+attack = staffbolt
 
 [Stats]
 maxHealth = 578
@@ -50,3 +50,7 @@ area = #B6A9FF
 star_spark = #B6A9FF
 star_burst = #DED0FF
 star_collapse = #AD91FF
+
+[Portrait]
+splash = splash.png
+splashFocus = 0.61, 0.32

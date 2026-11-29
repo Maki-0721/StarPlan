@@ -407,7 +407,7 @@ namespace StarPlan
             return target != null && target != source && target.Team >= 0 && target.Team != source.Team &&
                 target.Alive && Within(source.Position, target.Position, range) &&
                 !target.HasStatus("untargetable") && !target.HasStatus("invisible") && AllowsTarget(source, target) &&
-                (source.Team < 0 ? SightLine(source.Position, target.Position) : IsVisible(source.Team, target));
+                (source.Team < 0 ? HasLocalSight(source.Position, target.Position) : IsVisible(source.Team, target));
         }
 
         void Walk(BattleActor actor, Vector2 goal)
@@ -419,9 +419,10 @@ namespace StarPlan
 
         float Sight(BattleActor actor)
         {
-            if (units.TryGetValue(actor, out var unit))
-                return Mathf.Max(unit.Spec?.Sight ?? 0, unit.Spec?.AttackRange ?? 0) * 100;
-            return participants.ContainsKey(actor) ? rules.HeroSight * 100 : 0;
+            if (units.TryGetValue(actor, out var unit) && unit.Spec != null &&
+                (unit.Spec.Sight > 0 || actor.Kind != BattleUnitKind.Crystal))
+                return unit.Spec.Sight * 100;
+            return actor.Kind == BattleUnitKind.Crystal || participants.ContainsKey(actor) ? rules.HeroSight * 100 : 0;
         }
 
         bool AllowsTarget(BattleActor source, BattleActor target)

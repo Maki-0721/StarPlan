@@ -1,0 +1,15 @@
+[Stats]
+maxHealth = 50
+
+[Info]
+format = 1
+id = cube_passive
+name = 方块被动装备
+icon = icon.png
+price = 350
+
+[Passive]
+trigger = onHit
+type = heal
+target = self
+amount = 12

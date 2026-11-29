@@ -31,9 +31,8 @@ namespace StarPlan
             if (levels.Count == 0) levels.Add(HeroAiProfile.DefaultLevel);
 
             var vision = document.Get("Behavior", "vision");
-            bool fullVision = Names.Equals(vision.Value, "full");
-            if (!string.IsNullOrWhiteSpace(vision.Value) && !fullVision && !Names.Equals(vision.Value, "normal"))
-                warn(document, vision.Line, "vision 未识别，已使用普通视野");
+            if (!string.IsNullOrWhiteSpace(vision.Value) && !Names.Equals(vision.Value, "normal"))
+                warn(document, vision.Line, "人机与玩家使用相同队伍视野，已忽略 vision 设置");
 
             var skills = Actions(document.Get("SkillOrder", "order"), false);
             var combos = new List<HeroAiCombo>();
@@ -82,7 +81,7 @@ namespace StarPlan
             var defaults = HeroAiProfile.Default;
             return new HeroAiProfile(levels.AsReadOnly(),
                 Number("Behavior", "keepDistance"), Number("Behavior", "retreatHealth", 100) ?? defaults.RetreatHealth,
-                Number("Behavior", "dodge", 100) ?? defaults.Dodge, fullVision,
+                Number("Behavior", "dodge", 100) ?? defaults.Dodge,
                 Number("Strategy", "helpLane", 100) ?? defaults.HelpLane, Number("Strategy", "helpRange"),
                 Number("Strategy", "farm", 100) ?? defaults.Farm, Number("Strategy", "push", 100) ?? defaults.Push,
                 Number("Strategy", "objective", 100) ?? defaults.Objective, document.Find("Build") != null,

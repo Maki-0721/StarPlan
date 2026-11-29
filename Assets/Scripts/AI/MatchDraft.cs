@@ -59,6 +59,7 @@ namespace StarPlan
             var candidates = heroes.Where(hero => hero != null).GroupBy(hero => hero.Id, Names)
                 .Select(group => group.First()).ToArray();
             if (candidates.Length == 0) return null;
+            candidates = PreferModeled(candidates, seats.Count);
 
             random ??= new Random();
             int player = random.Next(seats.Count);
@@ -92,6 +93,7 @@ namespace StarPlan
             var candidates = (heroes ?? Array.Empty<HeroPack>()).Concat(new[] { player })
                 .Where(hero => hero != null).GroupBy(hero => hero.Id, Names).Select(group => group.First()).ToArray();
             random ??= new Random();
+            candidates = PreferModeled(candidates, seats.Count);
             return new MatchDraft(Fill(0, chosen, player), Fill(1, null, null), chosen);
 
             MatchSeatPick[] Fill(int team, string reservedId, HeroPack human)
@@ -130,6 +132,12 @@ namespace StarPlan
                     result[i] = new MatchSeatPick(seats[i], assigned[i], team, i == reserved);
                 return result;
             }
+        }
+
+        static HeroPack[] PreferModeled(HeroPack[] heroes, int seatCount)
+        {
+            var modeled = heroes.Where(hero => !hero.Primitive).ToArray();
+            return modeled.Length >= seatCount ? modeled : heroes;
         }
 
         static void FillCompatible(IReadOnlyList<MatchSeat> seats, HeroPack[] candidates, HeroPack[] assigned,

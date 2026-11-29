@@ -33,7 +33,31 @@ namespace StarPlan
             public float[] height;
             public float[] rightGrip;
             public float[] leftGrip;
+            public float bowRelease;
+            public float bowElevation;
             public bool onDemand;
+        }
+
+        internal readonly struct Archery
+        {
+            internal readonly float Release, Elevation;
+            internal bool Valid => Release > 0;
+
+            internal Archery(float release, float elevation)
+            {
+                Release = release;
+                Elevation = elevation;
+            }
+        }
+
+        internal static Archery BowFor(string name)
+        {
+            if (library == null || string.IsNullOrEmpty(name) || !name.StartsWith(ClipPrefix, StringComparison.Ordinal))
+                return default;
+            foreach (var motion in library.clips)
+                if (motion.bowRelease > 0 && name.AsSpan(ClipPrefix.Length).SequenceEqual(motion.name.AsSpan()))
+                    return new Archery(motion.bowRelease, motion.bowElevation);
+            return default;
         }
 
         internal sealed class ClipSet
@@ -153,6 +177,7 @@ namespace StarPlan
             }
             AlignBindStance(bodyToScope, mapped);
             Vector3 hipLocalUp = VectorIn(scope, hips.Bone.parent, upInScope);
+            Vector3 hipLocalSide = VectorIn(scope, hips.Bone.parent, bodyToScope * Vector3.right);
 
             var mappedActions = new HashSet<string>(PackFiles.NameComparer);
             if (hero != null) mappedActions.UnionWith(hero.Values);
@@ -177,7 +202,7 @@ namespace StarPlan
             {
                 set = new ClipSet();
                 foreach (var entry in motions)
-                    set.Clips.Add(Build(entry, joints, hips, height, bodyToScope, upInScope, hipLocalUp));
+                    set.Clips.Add(Build(entry, joints, hips, height, bodyToScope, upInScope, hipLocalUp, hipLocalSide));
                 cache.Add(signature, set);
             }
             var animation = embedded ? embedded : scope.gameObject.AddComponent<Animation>();
@@ -242,13 +267,18 @@ namespace StarPlan
         }
 
         static AnimationClip Build(Motion motion, List<Joint> joints, Joint hips, float height, Quaternion bodyToScope,
-            Vector3 upInScope, Vector3 hipLocalUp)
+            Vector3 upInScope, Vector3 hipLocalUp, Vector3 hipLocalSide)
         {
             var clip = new AnimationClip { name = ClipPrefix + motion.name, frameRate = motion.fps, legacy = true };
             Quaternion scopeToBody = Quaternion.Inverse(bodyToScope);
             var scopePose = new Quaternion[joints.Count];
             var bodyPoints = new Vector3[joints.Count];
             var hipHeights = new float[motion.frames];
+            var hipSway = new float[motion.frames];
+            bool idle = motion.name.EndsWith("idle", StringComparison.OrdinalIgnoreCase);
+            var bow = new Archery(motion.bowRelease, motion.bowElevation);
+            var bowJoints = bow.Valid ? new BowJoints(joints) : default;
+            Vector3 rightInScope = bodyToScope * Vector3.right;
             float floor = joints.Where(joint => joint.Contact).Min(joint => Vector3.Dot(joint.RestPoint, upInScope));
             bool guideRight = motion.rightGrip?.Length == motion.frames * 3;
             bool guideLeft = motion.leftGrip?.Length == motion.frames * 3;
@@ -258,6 +288,14 @@ namespace StarPlan
             for (int sample = 0; sample < motion.frames; sample++)
             {
                 float lift = motion.height?.Length == motion.frames ? motion.height[sample] * height : 0;
+                float phase = sample * (2 * Mathf.PI / (motion.frames - 1));
+                float breath = idle ? Mathf.Sin(phase) : 0;
+                if (idle)
+                {
+                    lift += breath * height * .0035f;
+                    hipSway[sample] = Mathf.Sin(phase) * height * .006f;
+                }
+                var hipShift = upInScope * lift + rightInScope * hipSway[sample];
                 float lowest = float.PositiveInfinity;
                 for (int j = 0; j < joints.Count; j++)
                 {
@@ -275,7 +313,25 @@ namespace StarPlan
                         // Guided accessories point down in the target's bind pose.
                         pose = Quaternion.FromToRotation(pose * restBlade, guide) * pose;
                     }
+                    string bone = library.bones[joint.Source];
+                    if (idle && (bone == "spine" || bone == "chest" || bone == "upperChest"))
+                        pose = Quaternion.AngleAxis(breath * .80f, rightInScope) * pose;
+                    if (bow.Valid && (bone == "spine" || bone == "chest" || bone == "upperChest" ||
+                        bone.EndsWith("Shoulder", StringComparison.Ordinal)))
+                    {
+                        float elapsed = sample / motion.fps;
+                        float tension = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, bow.Release * .7f, elapsed)) *
+                            (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(bow.Release + .07f,
+                                (motion.frames - 1) / motion.fps, elapsed)));
+                        pose = Quaternion.AngleAxis(30f * tension, upInScope) * pose;
+                    }
                     scopePose[j] = pose * joint.Rest;
+                }
+                if (bow.Valid && bowJoints.Valid)
+                {
+                    for (int j = 0; j < joints.Count; j++)
+                        bodyPoints[j] = JointPoint(joints, j, hips, hipShift, scopePose, bodyPoints);
+                    AimBow(bow, bowJoints, sample / motion.fps, height, bodyToScope, joints, scopePose, bodyPoints);
                 }
                 for (int j = 0; j < joints.Count; j++)
                 {
@@ -285,9 +341,7 @@ namespace StarPlan
                     if (sample > 0 && Quaternion.Dot(pose, frames[j][sample - 1]) < 0)
                         pose = new Quaternion(-pose.x, -pose.y, -pose.z, -pose.w);
                     frames[j][sample] = pose;
-                    Vector3 point = joint.Parent < 0 ? joint.RestPoint :
-                        bodyPoints[joint.Parent] + scopePose[joint.Parent] * joint.OffsetFromParent;
-                    if (joint == hips) point += upInScope * lift;
+                    Vector3 point = JointPoint(joints, j, hips, hipShift, scopePose, bodyPoints);
                     bodyPoints[j] = point;
                     if (joint.Contact) lowest = Mathf.Min(lowest, Vector3.Dot(point, upInScope));
                 }
@@ -305,10 +359,100 @@ namespace StarPlan
             for (int axis = 0; axis < 3; axis++)
             {
                 for (int sample = 0; sample < motion.frames; sample++)
-                    values[sample] = restPosition[axis] + hipLocalUp[axis] * hipHeights[sample];
+                    values[sample] = restPosition[axis] + hipLocalUp[axis] * hipHeights[sample] + hipLocalSide[axis] * hipSway[sample];
                 clip.SetCurve(hips.Path, typeof(Transform), "localPosition." + "xyz"[axis], Curve(values, motion.fps));
             }
             return clip;
+        }
+
+        static Vector3 JointPoint(List<Joint> joints, int index, Joint hips, Vector3 hipShift, Quaternion[] poses, Vector3[] points)
+        {
+            var joint = joints[index];
+            Vector3 point = joint.Parent < 0 ? joint.RestPoint :
+                points[joint.Parent] + poses[joint.Parent] * joint.OffsetFromParent;
+            return joint == hips ? point + hipShift : point;
+        }
+
+        readonly struct BowJoints
+        {
+            internal readonly int Head, Left, LeftElbow, LeftHand, Right, RightElbow, RightHand;
+            internal bool Valid => Head >= 0 && Left >= 0 && LeftElbow >= 0 && LeftHand >= 0 &&
+                Right >= 0 && RightElbow >= 0 && RightHand >= 0;
+
+            internal BowJoints(List<Joint> joints)
+            {
+                int Index(string name) => joints.FindIndex(joint => library.bones[joint.Source] == name);
+                Head = Index("head");
+                Left = Index("leftUpperArm");
+                LeftElbow = Index("leftLowerArm");
+                LeftHand = Index("leftHand");
+                Right = Index("rightUpperArm");
+                RightElbow = Index("rightLowerArm");
+                RightHand = Index("rightHand");
+            }
+        }
+
+        static void AimBow(Archery bow, BowJoints arms, float elapsed, float height, Quaternion bodyToScope,
+            List<Joint> joints, Quaternion[] poses, Vector3[] points)
+        {
+            float phase = elapsed / bow.Release;
+            float raise = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.03f, .43f, phase));
+            float draw = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.43f, 1f, phase));
+            float loose = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(bow.Release, bow.Release + .07f, elapsed));
+            float recover = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(bow.Release + .07f, bow.Release + .17f, elapsed));
+            Vector3 right = bodyToScope * Vector3.right;
+            Vector3 up = bodyToScope * Vector3.up;
+            Vector3 forward = bodyToScope * Vector3.forward;
+            float angle = bow.Elevation * Mathf.Deg2Rad;
+            Vector3 aim = forward * Mathf.Cos(angle) + up * Mathf.Sin(angle);
+            Vector3 head = points[arms.Head];
+            Vector3 restFacing = Vector3.Cross(joints[arms.Right].RestPoint - joints[arms.Left].RestPoint, up).normalized;
+            if (restFacing.sqrMagnitude > .5f)
+            {
+                Quaternion restToPose = poses[arms.Head] * Quaternion.Inverse(joints[arms.Head].Rest);
+                Quaternion look = Quaternion.FromToRotation(restToPose * restFacing, aim);
+                poses[arms.Head] = Quaternion.Slerp(Quaternion.identity, look, raise * (1 - recover)) * poses[arms.Head];
+            }
+
+            // The bow arm progressively extends while the string hand travels from the quiver, to the bow, to the cheek.
+            float reach = joints[arms.LeftElbow].OffsetFromParent.magnitude + joints[arms.LeftHand].OffsetFromParent.magnitude;
+            Vector3 leftAim = points[arms.Left] + (aim + right * .20f + up * .075f).normalized * (reach * (.60f + .38f * draw));
+            Vector3 leftGoal = Vector3.Lerp(points[arms.LeftHand], leftAim, raise * (1 - recover));
+            Vector3 bowHand = SolveArm(joints, poses, points, arms.Left, arms.LeftElbow, arms.LeftHand, leftGoal, -right - up * .30f);
+
+            Vector3 quiver = head + height * (.125f * right - .095f * up - .16f * forward);
+            Vector3 nock = bowHand - aim * (.075f * height) + right * (.030f * height);
+            Vector3 cheek = head + height * (.078f * right + .038f * up + .025f * forward);
+            Vector3 pull = Vector3.Lerp(nock, cheek, draw) + height * loose * (-.095f * aim + .070f * right);
+            float reachBack = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .21f, phase));
+            float bringArrow = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.23f, .43f, phase));
+            Vector3 rightGoal = Vector3.Lerp(Vector3.Lerp(points[arms.RightHand], quiver, reachBack), pull, bringArrow);
+            rightGoal = Vector3.Lerp(rightGoal, points[arms.RightHand], recover);
+            SolveArm(joints, poses, points, arms.Right, arms.RightElbow, arms.RightHand, rightGoal, right + up * .25f);
+        }
+
+        static Vector3 SolveArm(List<Joint> joints, Quaternion[] poses, Vector3[] points,
+            int upper, int elbow, int wrist, Vector3 goal, Vector3 pole)
+        {
+            Vector3 shoulder = points[upper];
+            Vector3 aim = goal - shoulder;
+            float first = joints[elbow].OffsetFromParent.magnitude;
+            float second = joints[wrist].OffsetFromParent.magnitude;
+            if (first < .001f || second < .001f || aim.sqrMagnitude < .000001f) return points[wrist];
+            float distance = Mathf.Clamp(aim.magnitude, Mathf.Abs(first - second) + .0001f, (first + second) * .997f);
+            Vector3 axis = aim.normalized;
+            float advance = (first * first - second * second + distance * distance) / (2 * distance);
+            Vector3 side = Vector3.ProjectOnPlane(pole, axis).normalized;
+            if (side.sqrMagnitude < .5f) side = Vector3.ProjectOnPlane(points[elbow] - shoulder, axis).normalized;
+            if (side.sqrMagnitude < .5f) return points[wrist];
+            Vector3 bend = advance * axis + Mathf.Sqrt(Mathf.Max(0, first * first - advance * advance)) * side;
+            Vector3 end = shoulder + axis * distance;
+            poses[upper] = Quaternion.FromToRotation(poses[upper] * joints[elbow].OffsetFromParent, bend) * poses[upper];
+            Vector3 previousForearm = poses[elbow] * joints[wrist].OffsetFromParent;
+            var twist = Quaternion.FromToRotation(previousForearm, end - shoulder - bend);
+            poses[elbow] = twist * poses[elbow];
+            poses[wrist] = twist * poses[wrist];
+            return end;
         }
 
         static AnimationCurve Curve(float[] values, float fps)

@@ -80,9 +80,7 @@ namespace StarPlan
 
             float radius = Sense(match, actor);
             var nearby = FindOpponent(match, actor, radius, true);
-            bool certainThreat = nearby != null || profile.FullVision && match.Battle.Actors.Any(enemy =>
-                enemy.Kind == BattleUnitKind.Hero && enemy.Team != actor.Team && enemy.Alive &&
-                InReach(actor.Position, enemy.Position, radius));
+            bool certainThreat = nearby != null;
             if (UnsafeTower(match, actor, actor.Position) || HealthPercent(actor) < profile.RetreatHealth && certainThreat)
             {
                 focus = null;

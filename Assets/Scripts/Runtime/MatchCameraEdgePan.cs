@@ -4,7 +4,6 @@ namespace StarPlan
 {
     internal sealed class MatchCameraEdgePan
     {
-        const float Distance = 10f;
         const float UnitsPerSecond = 1550f;
         const float Acceleration = 7300f;
         Vector2 velocity;
@@ -26,9 +25,14 @@ namespace StarPlan
 
         internal void Tick(TrainingWorld world, Vector2 pointer, Vector2 size, bool allowed, float speed, float delta)
         {
+            if (!allowed)
+            {
+                Stop();
+                return;
+            }
             Vector2 direction = Direction(pointer, size);
             if (direction == Vector2.zero) waitForCenter = false;
-            if (!allowed || waitForCenter || direction == Vector2.zero)
+            if (waitForCenter || direction == Vector2.zero)
             {
                 Stop();
                 return;
@@ -43,8 +47,9 @@ namespace StarPlan
         static Vector2 Direction(Vector2 pointer, Vector2 size)
         {
             if (pointer.x < 0 || pointer.y < 0 || pointer.x >= size.x || pointer.y >= size.y) return Vector2.zero;
-            float horizontal = pointer.x < Distance ? -1 : pointer.x >= size.x - Distance ? 1 : 0;
-            float vertical = pointer.y < Distance ? -1 : pointer.y >= size.y - Distance ? 1 : 0;
+            float band = Mathf.Clamp(Mathf.Min(size.x, size.y) * .025f, 14f, 28f);
+            float horizontal = pointer.x < band ? -1 : pointer.x >= size.x - band ? 1 : 0;
+            float vertical = pointer.y < band ? -1 : pointer.y >= size.y - band ? 1 : 0;
             return new Vector2(horizontal, vertical).normalized;
         }
     }

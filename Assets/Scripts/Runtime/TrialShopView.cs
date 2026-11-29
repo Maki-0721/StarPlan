@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using Object = UnityEngine.Object;
 
 namespace StarPlan
@@ -32,6 +33,10 @@ namespace StarPlan
         readonly Dictionary<string, Task<Texture2D>> itemIcons = new Dictionary<string, Task<Texture2D>>(StringComparer.Ordinal);
         readonly Action<ShopItem> buyItem;
         readonly Action<int> sellItem;
+        readonly Func<bool> canTrade;
+        readonly Dictionary<ShopItem, Button> rows = new Dictionary<ShopItem, Button>();
+        bool trading;
+        int shownGold = -1;
         ShopCatalog catalog;
         HeroPack hero;
         ShopInventory inventory;
@@ -42,17 +47,20 @@ namespace StarPlan
         internal bool IsOpen => root.gameObject.activeInHierarchy;
 
         internal TrialShopView(RectTransform parent, Font font, Action close, Action topUp,
-            Action<ShopItem> buyItem, Action<int> sellItem)
+            Action<ShopItem> buyItem, Action<int> sellItem, Func<bool> canTrade = null)
         {
             this.font = font;
             this.buyItem = buyItem;
             this.sellItem = sellItem;
+            this.canTrade = canTrade;
             Color shadeColor = StarTheme.Space;
             shadeColor.a = .75f;
-            var shade = Box(parent, "Shop overlay", 0, 0, 1, 1, shadeColor);
+            bool match = topUp == null;
+            var shade = Box(parent, "Shop overlay", 0, 0, 1, 1, match ? (Color?)null : shadeColor);
             root = shade;
-            string title = topUp == null ? "商店" : "试验场商店";
-            var panel = Box(shade, title, .055f, .064f, .945f, .946f);
+            string title = match ? "商店" : "试验场商店";
+            var panel = Box(shade, title, match ? .018f : .055f, match ? .174f : .064f,
+                match ? .647f : .945f, .946f);
             Color glass = topUp == null ? StarTheme.SolidPanel : Color.Lerp(StarTheme.Panel, StarTheme.SolidPanel, .70f);
             StarTheme.PanelImage(panel, glass);
             StarTheme.Corners(panel);
@@ -73,15 +81,16 @@ namespace StarPlan
             StarTheme.PanelImage(details, StarTheme.Space, 9);
             name = Label(details, "", 25, .035f, .842f, .965f, .99f);
             name.color = StarTheme.Title;
-            description = Label(details, "", 18, .035f, .315f, .966f, .828f, TextAnchor.UpperLeft);
+            var detailText = Scroll(details, "Shop stat and recipe details", .026f, .323f, .977f, .837f);
+            description = Label(detailText, "", 17, 0, 0, 1, 1, TextAnchor.UpperLeft);
             costs = Label(details, "", 18, .035f, .17f, .966f, .31f);
             buy = MakeButton(details, "购买", .035f, .034f, .42f, .163f, () =>
             {
-                if (selected != null) this.buyItem(selected);
+                if (selected != null && trading) this.buyItem(selected);
             }, primary: true);
             sell = MakeButton(details, "卖出所选格", .485f, .034f, .965f, .163f, () =>
             {
-                if (selectedSlot >= 0) this.sellItem(selectedSlot);
+                if (selectedSlot >= 0 && trading) this.sellItem(selectedSlot);
             });
 
             Label(panel, "装备栏 · 数字键 1–6 施放主动", 17, .025f, .183f, .449f, .231f);
@@ -113,7 +122,9 @@ namespace StarPlan
             hero = character;
             inventory = stock;
             UiSound.SetPanel(root, true);
-            ShowResult("");
+            trading = canTrade?.Invoke() ?? true;
+            shownGold = -1;
+            ShowTradeStatus();
             Refresh();
         }
 
@@ -122,6 +133,7 @@ namespace StarPlan
             search.DeactivateInputField();
             UiSound.SetPanel(root, false);
             Clear(items);
+            rows.Clear();
             foreach (var icon in itemIcons.Values) _ = ReleaseIcon(icon);
             itemIcons.Clear();
         }
@@ -137,8 +149,20 @@ namespace StarPlan
 
         internal void RefreshGold()
         {
-            if (IsOpen && inventory != null) gold.text = "金币 " + Number(inventory.Gold);
+            if (!IsOpen || inventory == null) return;
+            bool allowed = canTrade?.Invoke() ?? true;
+            if (allowed == trading && shownGold == inventory.Gold) return;
+            if (trading != allowed)
+            {
+                trading = allowed;
+                ShowTradeStatus();
+            }
+            shownGold = inventory.Gold;
+            gold.text = "金币 " + Number(shownGold);
+            ShowDetails();
         }
+
+        void ShowTradeStatus() => ShowResult(trading ? "" : "离开泉水时只能查看 · 死亡时可交易。", !trading);
 
         internal void ShowResult(string message, bool error = false)
         {
@@ -171,6 +195,7 @@ namespace StarPlan
         {
             if (hero == null || inventory == null) return;
             Clear(items);
+            rows.Clear();
             var visible = category == Recommended ? catalog.Recommended(hero) : catalog.VisibleFor(hero.Id);
             string query = search.text.Trim();
             var matches = visible.Where(item =>
@@ -213,7 +238,10 @@ namespace StarPlan
                 foreach (var stat in selected.Stats)
                     lines.Add($"{ShopCatalog.StatName(stat.Key)} {stat.Value.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture)}");
                 if (selected.Recipe.Count != 0)
-                    lines.Add("合成 " + string.Join(" + ", selected.Recipe.Select(id => catalog.Find(id, hero.Id)?.Name ?? id)));
+                {
+                    lines.Add("合成树");
+                    AddRecipe(lines, selected, 0);
+                }
                 if (!string.IsNullOrEmpty(selected.OwnerId)) lines.Add("当前人物专属");
                 if (selected.Passives.Count != 0) lines.Add("拥有被动效果");
                 if (selected.Active != null) lines.Add("主动 · 用对应装备格数字键");
@@ -223,13 +251,34 @@ namespace StarPlan
                 name.text = selected.Name;
                 description.text = string.Join("\n", lines);
                 costs.text = $"总价 {Number(quote.TotalPrice)}  ·  抵扣 {Number(quote.Credit)}\n实付 {Number(quote.Cost)} 金币";
-                buy.interactable = quote.CanBuy;
+                buy.interactable = trading && quote.CanBuy;
             }
 
             var slot = selectedSlot < 0 ? null : inventory.Slots[selectedSlot];
-            sell.interactable = slot != null;
+            sell.interactable = trading && slot != null;
             sell.GetComponentInChildren<Text>().text = slot == null ? "卖出所选格" :
                 "卖出 · " + Number((int)(slot.Item.Price * 7L / 10L)) + " 金币";
+        }
+
+        void AddRecipe(List<string> rows, ShopItem item, int depth)
+        {
+            foreach (var pair in item.Recipe.GroupBy(id => id, PackFiles.NameComparer))
+            {
+                var part = catalog.Find(pair.Key, hero.Id);
+                if (part == null) continue;
+                int count = pair.Count();
+                rows.Add(new string('　', depth) + "└ " + part.Name + (count > 1 ? " ×" + count : "") +
+                    "　" + Number(part.Price));
+                if (part.Recipe.Count != 0) AddRecipe(rows, part, depth + 1);
+            }
+        }
+
+        void SelectItem(ShopItem item)
+        {
+            if (selected != null && rows.TryGetValue(selected, out var old)) old.targetGraphic.color = ButtonColor;
+            selected = item;
+            if (rows.TryGetValue(item, out var row)) row.targetGraphic.color = SelectedColor;
+            ShowDetails();
         }
 
         static string Number(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
@@ -252,11 +301,13 @@ namespace StarPlan
 
         void ItemRow(ShopItem item)
         {
-            var row = Row(items, item.Name, item == selected, () =>
+            var row = Row(items, item.Name, item == selected, () => SelectItem(item));
+            rows[item] = row;
+            row.gameObject.AddComponent<ShopQuickBuy>().Purchase = () =>
             {
-                selected = item;
-                PopulateItems();
-            });
+                SelectItem(item);
+                if (trading) buyItem(item);
+            };
             var surface = (RectTransform)row.transform;
             var caption = row.GetComponentInChildren<Text>().rectTransform;
             caption.anchorMin = Vector2.zero;
@@ -399,6 +450,18 @@ namespace StarPlan
                 row.SetActive(false);
                 Object.Destroy(row);
             }
+        }
+    }
+
+    internal sealed class ShopQuickBuy : MonoBehaviour, IPointerClickHandler
+    {
+        internal Action Purchase;
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData.button == PointerEventData.InputButton.Right ||
+                eventData.button == PointerEventData.InputButton.Left && eventData.clickCount == 2)
+                Purchase?.Invoke();
         }
     }
 }

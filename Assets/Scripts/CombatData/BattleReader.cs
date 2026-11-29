@@ -239,9 +239,10 @@ namespace StarPlan
                 var color = entry.Get("vfxColor");
                 if (!string.IsNullOrWhiteSpace(color.Value))
                 {
-                    if ((color.Value.Length == 7 || color.Value.Length == 9) && color.Value[0] == '#' &&
+                    if (Names.Equals(color.Value, "team")) effect.VisualColor = "team";
+                    else if ((color.Value.Length == 7 || color.Value.Length == 9) && color.Value[0] == '#' &&
                         color.Value.Skip(1).All(Uri.IsHexDigit)) effect.VisualColor = color.Value;
-                    else warn?.Invoke(entry.Document, color.Line, "vfxColor 需写 #RRGGBB 或 #RRGGBBAA，使用默认颜色");
+                    else warn?.Invoke(entry.Document, color.Line, "vfxColor 需写 team、#RRGGBB 或 #RRGGBBAA，使用默认颜色");
                 }
                 effect.VisualAttach = ReadVisualOption(entry, "vfxAttach", VisualAttachments, warn);
                 effect.VisualPropAnim = ReadVisualOption(entry, "propAnim", PropAnimations, warn);

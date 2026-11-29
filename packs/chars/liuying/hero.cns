@@ -46,3 +46,7 @@ magicResist = 1.9
 umbra = #BB87FF
 projectile = #BB87FF
 area = #BB87FF
+
+[Portrait]
+splash = splash.png
+splashFocus = 0.66, 0.43

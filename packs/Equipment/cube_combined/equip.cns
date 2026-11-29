@@ -1,0 +1,11 @@
+[Stats]
+maxHealth = 170
+physicalAttack = 22
+
+[Info]
+format = 1
+id = cube_combined
+name = 方块合成装备
+icon = icon.png
+price = 700
+recipe = cube_health, cube_attack

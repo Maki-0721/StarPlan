@@ -45,3 +45,30 @@ runLean = 9
 attackLean = 14
 attackCrouch = 0.14
 attackLunge = 36
+
+[AttackVisual]
+launch = PresentationStrike
+impact = PresentationImpact
+
+[Effect PresentationStrike]
+type = play
+vfx = slash
+vfxColor = #F4A6FB
+vfxWidth = 22
+vfxRadius = 92
+vfxTime = 0.23
+vfxCount = 5
+sound = beast_lunge
+soundVolume = 0.7
+vfxAttach = chest
+
+[Effect PresentationImpact]
+type = play
+vfx = impact
+vfxColor = #F4A6FB
+vfxRadius = 46
+vfxTime = 0.19
+vfxCount = 5
+vfxAttach = ground
+sound = hit_physical
+soundVolume = 0.58

@@ -1,0 +1,75 @@
+; 方块占位人物「领域」：一个普攻，以及圆形区域内敌人减速、自己回血。
+; format 从同包 hero.cns 继承；长度 100 = 1 米，时间为秒，百分比为 0–100。
+
+[Attack basic]
+cooldown = 1
+aim = unit
+range = 550
+state = basic.cast
+
+[State basic.cast]
+time = 0.25
+anim = attack
+
+[Effect basic.cast.damage]
+trigger = time >= 0.2
+type = damage
+amount = 0
+scale = physicalAttack
+multiplier = 1
+kind = physical
+target = enemy
+unitType = hero, minion, monster, summon, structure
+
+[Skill Q]
+cooldown = 8, 7.5, 7, 6.5, 6
+aim = point
+range = 600
+radius = 300
+state = Q.cast
+
+[State Q.cast]
+time = 0.25
+anim = skill1
+
+; inside 每段指向一个效果，所以用两个同圆心、同半径、同时长的区域分别筛选敌人和自己。
+[Effect Q.cast.enemyArea]
+trigger = time >= 0.2
+type = area
+shape = circle
+radius = 300
+time = 5
+follow = none
+interval = 0.5
+target = enemy
+unitType = hero, minion, monster, summon
+inside = Q.slow
+
+[Effect Q.cast.selfArea]
+trigger = time >= 0.2
+type = area
+shape = circle
+radius = 300
+time = 5
+follow = none
+interval = 0.5
+target = self
+unitType = hero
+inside = Q.heal
+
+; 区域回调每 0.5 秒调用一次；trigger = time >= 0 是被调用时恒成立的测试写法。
+[Effect Q.slow]
+trigger = time >= 0
+type = addStatus
+status = slow
+time = 0.6
+amount = 30
+target = enemy
+unitType = hero, minion, monster, summon
+
+[Effect Q.heal]
+trigger = time >= 0
+type = heal
+amount = 12
+target = self
+unitType = hero

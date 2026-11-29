@@ -1,0 +1,72 @@
+; 复制到 map/某地图/map.cns。位置写 x,z 或 x,y,z，100 = 1 米。
+; 出生点和水晶的坐标为示例。制作地图时换成实际位置。
+; 塔、小兵、野怪、水晶单位的定义放在本地图下 units/单位名/unit.cns。
+; 同目录 preview.png 可作为大厅地图缩略图。
+
+[Info]
+format = 1
+id = ; 留空用文件夹名。
+name = ; 留空用 ID。
+; scene = scene.glb
+; collision = collision.glb
+; 可用 [Box 名称] 定义方块几何，两种几何都省略时生成平地。
+
+[Spawn]
+teamA = -2000, 0 ; 必填，A 队出生点。
+teamB = 2000, 0 ; 必填，B 队出生点。
+
+[Crystal]
+teamA = -2300, 0 ; 必填，A 队水晶。
+teamB = 2300, 0 ; 必填，B 队水晶。
+health = 5000
+; unit = crystal_unit
+
+[Position]
+mid = mage, assassin
+
+[Seat]
+mid = mid ; 从 [Position] 的席位名映射到路线。
+
+[Rules] ; 以下为省略字段时采用的默认值。经验表依次是升到 2 级、3 级等所需的累计经验。
+startGold = 180
+goldPerSecond = 2
+maxLevel = 10
+respawn = 4 + level * 1.5
+expTable = 170, 380, 620, 900, 1220, 1580, 1980, 2420, 2900
+heroKillGold = 90
+heroKillExp = 120
+heroSight = 1600
+assistWindow = 8
+laneExperienceRange = 850
+fountainHealPercent = 9
+fountainManaPercent = 12
+
+; [Lane mid]
+; path = -2000, 0; 0, 0; 2000, 0 ;; 路点用单分号隔开，行末注释用双分号。
+;
+; [Wave] ; 删除整个段就不刷兵。
+; lanes = mid
+; units = melee, melee, ranged
+; first = 20
+; interval = 24
+;
+; [Tower mid_a]
+; unit = tower_outer
+; team = teamA
+; position = -950, 140
+;
+; [Camp creek]
+; monsters = wolf, wolf
+; position = 0, 700
+; firstSpawn = 15
+; respawn = 40
+
+[Shop]
+radius = 1000
+
+[Camera]
+min = ; 留空按地图出生点和水晶范围。
+max =
+
+[Light]
+preset = day ; 可填 day 或 night。

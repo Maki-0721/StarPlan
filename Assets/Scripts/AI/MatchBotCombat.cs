@@ -278,7 +278,7 @@ namespace StarPlan
         }
 
         bool Known(MatchSession match, BattleActor actor, BattleActor target) =>
-            profile.FullVision || match.IsVisible(actor.Team, target);
+            match.IsVisible(actor.Team, target);
 
         bool Selectable(MatchSession match, BattleActor actor, BattleActor target) =>
             target != null && target.Alive && (match.Battle.TargetAllowed?.Invoke(actor, target) ?? true) &&

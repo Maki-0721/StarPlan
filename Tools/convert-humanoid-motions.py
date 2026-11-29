@@ -58,15 +58,17 @@ class Skill:
     grip: str = ""
     height: float = 1
     yaw: tuple = ()
+    bow: tuple = ()
 
 
 # Each span gives the end time of the game-facing clip and the interval in the CC0 source.
 # Horizontal movement comes from the skill data. The remaining poses are blended in place.
 SKILLS = {
-    "bowrelease": Skill(((.27, "Pistol_Shoot", 0, .625),), "bow"),
+    "bowshot": Skill(((.39, "Idle_Loop", .06, .45),), bow=(.20, 6)),
+    "bowrelease": Skill(((.39, "Idle_Loop", .08, .47),), bow=(.20, 9)),
     "backroll": Skill(((.37, "Roll", 1.458, 0),)),
     "netthrow": Skill(((.30, "Interact", .10, .85),), "net"),
-    "skyvolley": Skill(((.15, "Pistol_Aim_Up", 0, .167), (.43, "Pistol_Shoot", 0, .625)), "skybow"),
+    "skyvolley": Skill(((.49, "Idle_Loop", .12, .61),), bow=(.30, 46)),
     "chargingslash": Skill(((.22, "Sprint_Loop", .06, .49), (.43, "Sword_Attack", .26, .71)), grip="charge"),
     "swordguard": Skill(((.24, "Punch_Enter", .05, .65),), grip="guard"),
     "swordwhirl": Skill(((.37, "Sword_Attack", .14, .90),), grip="whirl",
@@ -375,6 +377,8 @@ class Library:
         if skill.grip:
             side, _ = GRIP_GUIDES[skill.grip]
             result[side + "Grip"] = grips
+        if skill.bow:
+            result["bowRelease"], result["bowElevation"] = skill.bow
         return result
 
     def sample_spans(self, spans, elapsed):
@@ -440,7 +444,7 @@ def main():
         "bones": list(library.bones),
         "directions": [round(part, 6) for vector in library.directions.values() for part in vector],
         "clips": [library.clip(name, source, 30) for name, source in CLIPS.items()] +
-                 [library.skill(name, action, 30) for name, action in SKILLS.items()],
+                 [library.skill(name, action, 60 if action.bow else 30) for name, action in SKILLS.items()],
     }
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(json.dumps(result, separators=(",", ":")), encoding="utf-8")

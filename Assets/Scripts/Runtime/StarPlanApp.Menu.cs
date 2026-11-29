@@ -27,6 +27,7 @@ namespace StarPlan
                 () => ApplyMenuBackground(null, null), ReadFromMainMenu, PickFolder, PickZip,
                 path => _ = CheckPackAsync(path.Trim()), SaveDesktopSettings);
             lobby.BindBackground(mainMenu.Background);
+            mainMenu.BackgroundArtChanged += lobby.SetBackgroundArt;
             codex = new StarCodexView(transform, ReturnToMain, ChangeMenuBackground, portraits);
             ReturnToMain();
         }
@@ -78,7 +79,7 @@ namespace StarPlan
             bool resolved = menuBackground.TryResolve(latest, out var character, out var variant);
             if (readSucceeded && !resolved && !string.IsNullOrEmpty(menuBackground.HeroId))
                 RememberMenuBackground(null, null);
-            mainMenu.SetBackground(resolved ? character : null, resolved ? variant : null);
+            mainMenu.SetBackground(resolved ? character : null, resolved ? variant : null, menuBackground.UseSplash);
         }
 
         void OpenMode(ModePack mode)
@@ -115,22 +116,22 @@ namespace StarPlan
             codex.ShowHeroes(catalog.Current, true, character, variant);
         }
 
-        void ChangeMenuBackground(HeroPack character, SkinPack variant)
+        void ChangeMenuBackground(HeroPack character, SkinPack variant, bool useSplash)
         {
-            ApplyMenuBackground(character, variant);
+            ApplyMenuBackground(character, variant, useSplash);
             ReturnToMain();
         }
 
-        void ApplyMenuBackground(HeroPack character, SkinPack variant)
+        void ApplyMenuBackground(HeroPack character, SkinPack variant, bool useSplash = false)
         {
-            RememberMenuBackground(character, variant);
-            mainMenu.SetBackground(character, variant);
+            RememberMenuBackground(character, variant, useSplash);
+            mainMenu.SetBackground(character, variant, useSplash);
         }
 
-        void RememberMenuBackground(HeroPack character, SkinPack variant)
+        void RememberMenuBackground(HeroPack character, SkinPack variant, bool useSplash = false)
         {
-            menuBackground = StarBackgroundChoice.From(character, variant);
-            try { StarBackgroundChoice.Save(backgroundPreference, character, variant); }
+            menuBackground = StarBackgroundChoice.From(character, variant, useSplash);
+            try { StarBackgroundChoice.Save(backgroundPreference, character, variant, useSplash); }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
                 AddNote(PackSeverity.Warning, "无法保存主菜单背景到本机。");
@@ -155,7 +156,7 @@ namespace StarPlan
                 return true;
             }
             if (!mainMenu.Visible) return false;
-            if (Input.GetKeyDown(KeyCode.Escape)) mainMenu.CloseModal();
+            if (!mainMenu.HandleSettingsCapture() && Input.GetKeyDown(KeyCode.Escape)) mainMenu.CloseModal();
             return true;
         }
     }

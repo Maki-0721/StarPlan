@@ -15,8 +15,13 @@ namespace StarPlan
         readonly struct Portrait
         {
             internal readonly Texture2D Texture;
-            internal readonly bool Generated;
-            internal Portrait(Texture2D texture, bool generated) { Texture = texture; Generated = generated; }
+            internal readonly bool Generated, Splash;
+            internal Portrait(Texture2D texture, bool generated, bool splash = false)
+            {
+                Texture = texture;
+                Generated = generated;
+                Splash = splash;
+            }
         }
 
         const int Layer = 31;
@@ -52,7 +57,10 @@ namespace StarPlan
 
         async Task<Portrait> Read(HeroPack hero, SkinPack skin, int request)
         {
-            var texture = await StarHeroPreview.ReadImage(skin?.PortraitPath);
+            var texture = await StarHeroPreview.ReadImage(hero.SplashFor(skin));
+            if (texture) return new Portrait(texture, false, true);
+            if (!IsCurrent(request)) return default;
+            texture = await StarHeroPreview.ReadImage(skin?.PortraitPath);
             if (!texture && hero.PortraitPath != skin?.PortraitPath && IsCurrent(request))
                 texture = await StarHeroPreview.ReadImage(hero.PortraitPath);
             if (texture) return new Portrait(texture, false);
@@ -197,7 +205,8 @@ namespace StarPlan
             lamp.intensity = intensity;
         }
 
-        internal async void Apply(RawImage view, Image sky, Text glyph, HeroPack hero, SkinPack skin, Func<bool> current = null)
+        internal async void Apply(RawImage view, Image sky, Text glyph, HeroPack hero, SkinPack skin,
+            Func<bool> current = null, float aspect = 1)
         {
             if (disposed || hero == null) return;
             var key = (hero, skin);
@@ -206,10 +215,11 @@ namespace StarPlan
             if (disposed || !view || !art.Texture || current?.Invoke() == false ||
                 !images.TryGetValue(key, out var latest) || latest != load) return;
             view.texture = art.Texture;
-            view.uvRect = StarHeroPreview.CenterCrop(art.Texture, 1);
+            view.uvRect = art.Splash ? StarHeroPreview.SplashCrop(art.Texture, aspect, hero.SplashFocusFor(skin)) :
+                StarHeroPreview.CenterCrop(art.Texture, aspect);
             view.enabled = true;
-            sky.enabled = art.Generated;
-            glyph.enabled = false;
+            if (sky) sky.enabled = art.Generated;
+            if (glyph) glyph.enabled = false;
         }
 
         static async Task Free(Task<Portrait> work)

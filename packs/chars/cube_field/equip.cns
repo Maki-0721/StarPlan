@@ -1,0 +1,5 @@
+[Item cube_attack]
+name = 领域的专属徽记
+price = 120
+magicAttack = 14
+icon = icons/equip_attack.png

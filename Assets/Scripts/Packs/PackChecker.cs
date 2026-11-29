@@ -307,7 +307,8 @@ namespace StarPlan
                 }
                 type = "动作";
             }
-            else if (In("Texture") || Is("vfxTexture") || Is("icon") || In("Info") && (Is("cover") || Is("portrait")) ||
+            else if (In("Texture") || Is("vfxTexture") || Is("icon") || In("Portrait") && Is("splash") ||
+                In("Info") && (Is("cover") || Is("portrait")) ||
                 In("Light") && Is("skybox")) type = "图片";
             else if ((In("Element") || In("Desktop")) && Is("image"))
             {

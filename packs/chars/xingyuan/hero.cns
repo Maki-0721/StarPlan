@@ -46,3 +46,7 @@ magicResist = 2.5
 citadel = #FFC576
 projectile = #FFC576
 area = #FFC576
+
+[Portrait]
+splash = splash.png
+splashFocus = 0.66, 0.32

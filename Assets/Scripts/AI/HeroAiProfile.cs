@@ -58,14 +58,14 @@ namespace StarPlan
         internal static readonly HeroAiLevel DefaultLevel = new HeroAiLevel("normal", .2f, 12);
         public static HeroAiProfile Default { get; } = new HeroAiProfile(
             Array.AsReadOnly(new[] { new HeroAiLevel("easy", .42f, 35), DefaultLevel, new HeroAiLevel("hard", .08f, 0) }),
-            null, 25, 65, false, 60, null, 55, 60, 65, false, Array.Empty<string>(),
+            null, 25, 65, 60, null, 55, 60, 65, false, Array.Empty<string>(),
             Array.Empty<string>(), Array.Empty<HeroAiCombo>(), null);
 
         public IReadOnlyList<HeroAiLevel> Levels { get; }
         public float? KeepDistance { get; }
         public float RetreatHealth { get; }
         public float Dodge { get; }
-        public bool FullVision { get; }
+        public bool FullVision => false;
         public float HelpLane { get; }
         public float? HelpRange { get; }
         public float Farm { get; }
@@ -79,7 +79,7 @@ namespace StarPlan
         internal IReadOnlyList<string> FlankOpeners { get; }
 
         internal HeroAiProfile(IReadOnlyList<HeroAiLevel> levels, float? keepDistance, float retreatHealth, float dodge,
-            bool fullVision, float helpLane, float? helpRange, float farm, float push, float objective, bool hasBuild,
+            float helpLane, float? helpRange, float farm, float push, float objective, bool hasBuild,
             IReadOnlyList<string> buildItemIds, IReadOnlyList<string> skillOrder, IReadOnlyList<HeroAiCombo> combos,
             HeroAiSupport support)
         {
@@ -87,7 +87,6 @@ namespace StarPlan
             KeepDistance = keepDistance;
             RetreatHealth = retreatHealth;
             Dodge = dodge;
-            FullVision = fullVision;
             HelpLane = helpLane;
             HelpRange = helpRange;
             Farm = farm;

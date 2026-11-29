@@ -9,6 +9,10 @@ model = shixing.glb
 attack = basic
 state = star_trace
 
+[Portrait]
+splash = splash.png
+splashFocus = 0.62, 0.34
+
 [Stats]
 maxHealth = 575
 maxMana = 310
@@ -43,7 +47,7 @@ skill1 = bowrelease
 skill2 = backroll
 skill3 = netthrow
 skill4 = skyvolley
-attack = shoot
+attack = bowshot
 
 [Vfx]
 projectile = #81BAFE

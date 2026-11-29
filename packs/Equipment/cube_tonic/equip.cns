@@ -1,0 +1,14 @@
+[Info]
+format = 1
+id = cube_tonic
+name = 方块回复消耗品
+icon = icon.png
+price = 100
+stack = 5
+
+[Active]
+cooldown = 1
+aim = none
+target = self
+type = heal
+amount = 45

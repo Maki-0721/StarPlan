@@ -10,12 +10,21 @@ namespace StarPlan
         public IReadOnlyList<MatchSeat> Seats { get; internal set; }
         public IReadOnlyList<MatchLane> Lanes { get; internal set; }
         public MatchWave Wave { get; internal set; }
+        public IReadOnlyList<MatchBrush> Brushes { get; internal set; } = Array.Empty<MatchBrush>();
         public IReadOnlyList<MatchTower> Towers { get; internal set; }
         public IReadOnlyList<MatchCamp> Camps { get; internal set; }
         public IReadOnlyDictionary<string, MatchUnit> Units { get; internal set; }
         public string CrystalUnit { get; internal set; }
         public string TeamACrystalUnit { get; internal set; }
         public string TeamBCrystalUnit { get; internal set; }
+    }
+
+    /// <summary>One brush patch, specified by rectangles in centimetres on the map's XZ plane.</summary>
+    public sealed class MatchBrush
+    {
+        public string Id { get; internal set; }
+        public IReadOnlyList<Rect> Rectangles { get; internal set; }
+        internal Rect Bounds { get; set; }
     }
 
     public sealed class MatchRulesData
@@ -123,6 +132,7 @@ namespace StarPlan
         internal bool HasModelScaleOverride { get; set; }
         internal UnitTeamGlowMode TeamGlow { get; set; }
         internal UnitModelMotion ModelMotion { get; set; }
+        internal UnitAttackVisual AttackVisual { get; set; }
         public float ModelYaw { get; internal set; }
         public float WaveAdvance { get; internal set; }
         public float Sight { get; internal set; }

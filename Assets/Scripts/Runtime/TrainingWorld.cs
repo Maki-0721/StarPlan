@@ -14,7 +14,7 @@ namespace StarPlan
         const int TerrainLayer = 28;
         const int ObstacleLayer = 27;
         const int GroundMask = 1 << TerrainLayer;
-        const int ObstacleMask = 1 << ObstacleLayer;
+        internal const int ObstacleMask = 1 << ObstacleLayer;
         internal const int TerrainMask = GroundMask | ObstacleMask;
         const float Radius = 0.37f;
         const float Skin = 0.025f;
@@ -52,7 +52,7 @@ namespace StarPlan
         Vector3 previous;
         Vector3 position;
         Vector2 facing;
-        bool moving;
+        float moveSpeed;
         bool playerAlive = true;
         BattleState form;
 
@@ -125,7 +125,6 @@ namespace StarPlan
                 string modelRoot = skin?.ModelPath != null ? skin.PackageRoot : hero.PackageRoot;
                 string source = skin?.ModelPath != null ? skin.SourceFile : hero.SourceFile;
                 models.Add(await LoadModel(model, modelRoot, source, playerModel, true));
-                motion = new PackAnimationPlayer(playerModel, hero.Animations, skin?.Animations, modelYaw);
                 modelNodes = new ModelNodes(playerModel, skin?.HiddenModelNodes ?? hero.HiddenModelNodes);
                 MeasurePlayerModel();
             }
@@ -144,6 +143,8 @@ namespace StarPlan
                 PlayerReadoutHeight = 1.25f * modelScale;
             }
             appearance = await HeroAppearance.ApplyAsync(playerModel, hero, skin, true);
+            if (model != null)
+                motion = new PackAnimationPlayer(playerModel, hero.Animations, skin?.Animations, hero.ModelYawFor(skin));
 
             previous = position = first;
             player.position = position;
@@ -154,7 +155,7 @@ namespace StarPlan
                 await sceneryEffects.ApplyAsync(scenery, map);
             }
             LookAtPlayer(true);
-            motion?.Move(null, false);
+            motion?.Move(null, 0f);
         }
 
         void ApplyLighting()
@@ -409,9 +410,11 @@ namespace StarPlan
             previous = position;
             position = GroundPoint(at);
             facing = direction;
-            moving = (position - previous).sqrMagnitude > 0.000001f;
+            moveSpeed = PlanarSpeed(position - previous);
             if (playerAlive != alive)
             {
+                previous = position;
+                moveSpeed = 0;
                 motion?.Reset();
                 if (!alive) motion?.Play("death");
                 playerAlive = alive;
@@ -485,10 +488,11 @@ namespace StarPlan
         {
             float fraction = Mathf.Clamp01((float)((Time.timeAsDouble - Time.fixedTimeAsDouble) / Step));
             player.position = Vector3.Lerp(previous, position, fraction);
-            if (facing.sqrMagnitude > .0001f)
-                player.rotation = Quaternion.LookRotation(new Vector3(facing.x, 0, facing.y), Vector3.up);
+            Vector2 aim = motion?.Aim ?? Vector2.zero;
+            bool aiming = aim.sqrMagnitude > .0001f;
+            player.rotation = RenderHeading(player.rotation, aiming ? aim : facing, aiming);
             UpdatePlayerVisibility();
-            if (playerAlive) motion?.Move(form, moving);
+            if (playerAlive) motion?.Move(form, moveSpeed);
             LookAtPlayer();
         }
 
@@ -499,10 +503,22 @@ namespace StarPlan
             immediateCameraFocus = false;
         }
 
-        internal void PlayAnimation(string action)
+        internal static float PlanarSpeed(Vector3 delta) => Mathf.Sqrt(delta.x * delta.x + delta.z * delta.z) / Step;
+
+        internal static Quaternion RenderHeading(Quaternion current, Vector2 direction, bool aiming)
         {
-            if (playerAlive) motion?.Play(action);
+            if (direction.sqrMagnitude <= .0001f) return current;
+            var desired = Quaternion.LookRotation(new Vector3(direction.x, 0, direction.y), Vector3.up);
+            // A half turn can finish inside the windup of a fast attack while still easing across render frames.
+            return Quaternion.RotateTowards(current, desired, (aiming ? 1800f : 900f) * Time.deltaTime);
         }
+
+        internal void PlayAnimation(string action, Vector2 direction)
+        {
+            if (playerAlive) motion?.Play(action, direction);
+        }
+
+        internal void RenderPlayerAccessories() => motion?.RenderAccessories();
 
         internal void PlayHitAnimation()
         {

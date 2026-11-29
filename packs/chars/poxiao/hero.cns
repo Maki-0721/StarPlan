@@ -58,3 +58,7 @@ charge_slash = #FFBA67
 guard = #FFE0A2
 comet_cut = #FFC978
 dawnfall = #FFAC55
+
+[Portrait]
+splash = splash.png
+splashFocus = 0.70, 0.24

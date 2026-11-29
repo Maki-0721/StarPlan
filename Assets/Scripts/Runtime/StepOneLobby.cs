@@ -115,6 +115,7 @@ namespace StarPlan
         internal void ApplyLayout(LayoutPack layout) => home.ApplyLayout(layout);
         internal void SetMode(string name, bool random) => home.SetMode(name, random);
         internal void BindBackground(StarHeroPreview shared) => home.BindBackground(shared);
+        internal void SetBackgroundArt(Texture2D art) => home.SetBackgroundArt(art);
         internal void SyncScreen() => home.SyncScreen();
         internal bool CloseResults() => home.CloseResults();
         internal void HideHome() => home.Show(false);

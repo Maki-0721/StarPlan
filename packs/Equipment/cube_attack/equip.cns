@@ -1,0 +1,9 @@
+[Stats]
+physicalAttack = 12
+
+[Info]
+format = 1
+id = cube_attack
+name = 方块攻击材料
+icon = icon.png
+price = 250

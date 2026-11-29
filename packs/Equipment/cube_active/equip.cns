@@ -1,0 +1,18 @@
+[Stats]
+magicAttack = 15
+
+[Info]
+format = 1
+id = cube_active
+name = 方块主动装备
+icon = icon.png
+price = 400
+
+[Active]
+cooldown = 3
+aim = unit
+range = 650
+target = enemy
+type = damage
+amount = 80
+kind = magic

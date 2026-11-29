@@ -1,0 +1,38 @@
+; 保存为地图包的 units/单位名/unit.cns。以下以可自行调数值的方块野怪为例。
+
+[Info]
+id = ; 留空用文件夹名。
+name = ; 留空用 ID。
+kind = monster ; tower、minion、monster、crystal。
+model = cube ; 可省，也可填相对于单位目录的 GLB 路径。
+
+[Stats]
+maxHealth = 280
+physicalAttack = 24
+moveSpeed = 280
+attackSpeed = 0.85 ; 每秒普攻次数。
+
+[Range] ; 100 = 1 米。
+sight = 465
+attack = 145
+leash = 630
+
+[AI]
+mode = passive ; passive 被攻击才还手，aggressive 发现敌人就攻击。
+target = nearest ; nearest、lowestHealth、attacker。
+helpCamp = true
+returnHeal = true
+
+[Reward]
+gold = 35
+exp = 55
+; teamEffect = team_boon ; 对应本文件中的 [Effect team_boon]。
+
+[Growth] ; 单位刷出时按已过去的分钟数增加数值。
+maxHealth = 9
+physicalAttack = 1
+
+; [Skill pulse] ; 简单技能也可写成下面三项。
+; cooldown = 5
+; trigger = distance <= 150
+; damage = 28

@@ -11,18 +11,18 @@ namespace StarPlan
     internal sealed partial class StarPlanApp
     {
         MatchView matchView;
-        TrialShopView matchShop;
+        MatchShopView matchShop;
         MatchDraft draft;
         MatchSession match;
         MatchDifficulty difficulty = MatchDifficulty.Normal;
-        readonly MatchCameraEdgePan matchCameraEdge = new MatchCameraEdgePan();
         readonly System.Random draftRandom = new System.Random();
 
         void InitializeMatch()
         {
-            matchView = new MatchView(transform, lobby.UiFont, () => { matchView.CloseMenu(); }, Surrender, LevelSkill, portraits);
-            matchShop = new TrialShopView(matchView.ShopRoot, lobby.UiFont, () => matchShop.Close(),
-                null, BuyMatchItem, SellMatchItem);
+            matchView = new MatchView(transform, lobby.UiFont, () => { matchView.CloseMenu(); }, Surrender, LevelSkill,
+                portraits, SaveDesktopSettings);
+            matchShop = new MatchShopView(matchView.ShopRoot, () => matchShop.Close(),
+                BuyMatchItem, SellMatchItem, () => match?.CanShop(match.Player) == true);
         }
 
         void OpenDraft(string seat = null)
@@ -55,6 +55,7 @@ namespace StarPlan
         {
             if (working || match != null || draft == null) return;
             SetWorking(true);
+            matchView.ShowLoadingRoster(draft, skin);
             matchView.Loading("正在载入 " + map.Name, .12f);
             await Task.Yield();
             try
@@ -95,11 +96,10 @@ namespace StarPlan
                 readouts = new BattleReadouts(matchView.Marks, view, lobby.UiFont, world, trial);
                 orders.Clear();
                 move = Vector2.zero;
-                matchCameraEdge.Reset();
+                ResetCameraInput();
                 matchView.Loading("载入完成", 1f);
                 await Task.Yield();
-                matchView.StartBattle(match, world,
-                    (point, dragging) => { if (CanIssueCommands()) world.FocusCameraView(point, dragging); },
+                matchView.StartBattle(match, world, FocusFromMinimap,
                     point => { if (CanIssueCommands()) orders.Ground(point); });
                 await sceneAudio.SetMusic(true, map.MusicPath);
                 for (int seconds = 3; seconds > 0; seconds--)
@@ -139,11 +139,14 @@ namespace StarPlan
         void UpdateMatch()
         {
             matchView.Tick();
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (matchView.HandleSettingsCapture()) return;
+            if (DesktopOptions.Pressed(GameplayBinding.Menu))
             {
+                CancelPendingCast();
                 matchCameraEdge.Stop();
                 if (matchShop.IsOpen) matchShop.Close();
                 else if (matchView.EscapeOpen) matchView.CloseMenu();
+                else if (matchView.StatsOpen) matchView.HideStats();
                 else
                 {
                     orders.Clear();
@@ -156,11 +159,13 @@ namespace StarPlan
             matchView.ShowScore(Input.GetKey(KeyCode.Tab) && !matchView.EscapeOpen && !matchShop.IsOpen);
             if (matchView.EscapeOpen || matchView.ScoreOpen)
             {
+                CancelPendingCast();
                 matchCameraEdge.Stop();
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.B))
+            if (DesktopOptions.Pressed(GameplayBinding.Shop) && !matchShop.Searching)
             {
+                CancelPendingCast();
                 matchCameraEdge.Stop();
                 ToggleMatchShop();
                 return;
@@ -171,52 +176,27 @@ namespace StarPlan
                 return;
             }
 
-            if (Input.GetKeyDown(KeyCode.Space)) RefollowCamera();
-            if (Input.GetKeyDown(KeyCode.Y))
-            {
-                if (world.CameraLocked) world.FocusCamera(match.Player.Actor.Position);
-                else RefollowCamera();
-            }
-            bool pointerInside = ClientPointer.TryRead(out var pointer, out var size);
-            matchCameraEdge.Tick(world, pointer, size,
-                pointerInside && DesktopOptions.EdgePanEnabled && !matchView.MinimapDragging,
-                DesktopOptions.CameraMoveSpeed, Time.unscaledDeltaTime);
+            UpdateBattleCamera(matchView.MinimapDragging);
+            if (DesktopOptions.Pressed(GameplayBinding.Stats)) matchView.ToggleStats();
             move = world.ScreenToGround(new Vector2(
                 Direction(KeyCode.RightArrow) - Direction(KeyCode.LeftArrow),
                 Direction(KeyCode.UpArrow) - Direction(KeyCode.DownArrow)));
             bool pointerOnUi = EventSystem.current && EventSystem.current.IsPointerOverGameObject();
             if (!pointerOnUi && Input.mouseScrollDelta.y != 0) world.Zoom(Input.mouseScrollDelta.y);
-            bool order = !pointerOnUi && Input.GetMouseButtonDown(1);
-            int itemSlot = PressedItemSlot();
-            if (!order && itemSlot == 0 && !SkillKeys.Any(Input.GetKeyDown)) return;
-            var player = match.Player.Actor;
-            bool ground = world.TryGroundUnderPointer(view.ScreenPointToRay(Input.mousePosition), out var at);
-            if (!ground) at = player.Position + player.Facing * 100;
-            if (order) IssueWorldOrder(Input.mousePosition, at, ground);
-            var target = trial.PickTarget(view, Input.mousePosition, at, false);
-            for (int i = 0; i < SkillKeys.Length; i++)
-                if (Input.GetKeyDown(SkillKeys[i])) match.Battle.QueueSkill(player, SkillSlots[i], at, target);
-            if (itemSlot != 0) match.Battle.QueueItem(player, itemSlot, at, target);
-        }
-
-        void RefollowCamera()
-        {
-            world.FollowPlayer();
-            matchCameraEdge.WaitForCenter();
+            if (!UpdateAbilities(match.Battle, match.Player.Actor, pointerOnUi)) HandleRightButton(pointerOnUi);
         }
 
         void StepMatch()
         {
             var player = match.Player.Actor;
             match.Battle.QueueMove(player, CanIssueCommands() ? orders.Movement(trial, move, match.NextPath) : Vector2.zero);
-            float gold = match.Player.Inventory.Gold;
             int level = match.Player.Level;
             match.Step();
             if (match.Player.Level > level) trial.PlayAt("level_up", player);
             matchView.CollectEvents();
             trial.SyncPresentation();
             readouts.Collect();
-            if (matchShop.IsOpen && Mathf.Floor(gold) != Mathf.Floor(match.Player.Inventory.Gold)) matchShop.RefreshGold();
+            if (matchShop.IsOpen) matchShop.RefreshGold();
             if (match.Result != BattleResult.None) FinishMatch();
         }
 
@@ -226,7 +206,6 @@ namespace StarPlan
             orders.Clear();
             move = Vector2.zero;
             matchShop.Open(catalog.Current.Shop, match.Player.Hero, match.Player.Inventory);
-            if (!match.CanShop(match.Player)) matchShop.ShowResult("回到己方泉水附近才能购买。", true);
         }
 
         void BuyMatchItem(ShopItem item)

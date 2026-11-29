@@ -30,8 +30,9 @@ namespace StarPlan
         string idle;
         HeroPack hero;
         SkinPack skin;
+        HeroPortraits poster;
         float angle, previewYaw;
-        bool dragging, disposed, embedded;
+        bool dragging, disposed, embedded, menuSplash;
         int selectionVersion;
 
         internal RectTransform Root { get; }
@@ -82,28 +83,43 @@ namespace StarPlan
             }
             embedded = withinLobbyCircle;
             ornaments.gameObject.SetActive(!embedded);
+            SyncVisibility();
         }
 
-        internal void Set(HeroPack nextHero, SkinPack nextSkin = null)
+        internal void MenuSplash(bool show)
         {
-            if (disposed || ReferenceEquals(hero, nextHero) && ReferenceEquals(skin, nextSkin)) return;
+            menuSplash = show;
+            SyncVisibility();
+        }
+
+        void SyncVisibility() => Root.gameObject.SetActive(hero != null && !menuSplash);
+
+        internal void Set(HeroPack nextHero, SkinPack nextSkin = null, HeroPortraits posterLibrary = null)
+        {
+            if (disposed || ReferenceEquals(hero, nextHero) && ReferenceEquals(skin, nextSkin) &&
+                ReferenceEquals(poster, posterLibrary)) return;
             hero = nextHero;
             skin = nextHero == null ? null : nextSkin;
+            poster = posterLibrary;
             int version = ++selectionVersion;
             ReleaseArt();
             angle = 0;
             previewYaw = nextHero == null ? 0 : -nextHero.PortraitYawFor(nextSkin);
             dragging = false;
-            Root.gameObject.SetActive(hero != null);
+            SyncVisibility();
             if (hero != null)
             {
                 initial.text = string.IsNullOrEmpty(hero.Name) ? "?" : StringInfo.GetNextTextElement(hero.Name);
                 initial.enabled = true;
                 fill.sprite = StarTheme.Planet(hero.Id);
                 fill.color = Color.white;
-                _ = LoadPortrait(hero, skin, version);
-                if (skin?.Cube != true && (skin?.ModelPath ?? hero.ModelPath) != null)
-                    _ = LoadModel(hero, skin, version);
+                if (poster != null) poster.Apply(portrait, null, initial, hero, skin, () => IsCurrent(version));
+                else
+                {
+                    _ = LoadPortrait(hero, skin, version);
+                    if (skin?.Cube != true && (skin?.ModelPath ?? hero.ModelPath) != null)
+                        _ = LoadModel(hero, skin, version);
+                }
             }
             CharacterChanged?.Invoke();
         }
@@ -337,6 +353,20 @@ namespace StarPlan
             float aspect = (float)texture.width / texture.height / targetAspect;
             return aspect >= 1 ? new Rect((1 - 1 / aspect) / 2, 0, 1 / aspect, 1) :
                 new Rect(0, (1 - aspect) / 2, 1, aspect);
+        }
+
+        internal static Rect SplashCrop(Texture texture, float targetAspect, Vector2? focus)
+        {
+            var crop = CenterCrop(texture, targetAspect);
+            var point = focus ?? new Vector2(.64f, .5f);
+            if (focus.HasValue)
+            {
+                crop.width *= .82f;
+                crop.height *= .82f;
+            }
+            crop.x = Mathf.Clamp(point.x - crop.width * .5f, 0, 1 - crop.width);
+            crop.y = Mathf.Clamp(1 - point.y - crop.height * .5f, 0, 1 - crop.height);
+            return crop;
         }
     }
 

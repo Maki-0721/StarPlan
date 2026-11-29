@@ -149,16 +149,16 @@ namespace StarPlan
 
         public bool CanShop(MatchPlayer player)
         {
-            if (player == null || !participants.ContainsKey(player.Actor) || !player.Actor.Alive || Result != BattleResult.None)
+            if (player == null || !participants.ContainsKey(player.Actor) || Result != BattleResult.None)
                 return false;
-            return Within(player.Actor.Position, bases[player.Team], Mathf.Max(0, Map.ShopRadius));
+            return !player.Actor.Alive || Within(player.Actor.Position, bases[player.Team], Mathf.Max(0, Map.ShopRadius));
         }
 
         public bool TryBuy(MatchPlayer player, string idOrKey, out string reason)
         {
             if (!CanShop(player))
             {
-                reason = "需要回到己方泉水附近才能买装备";
+                reason = "在己方泉水附近或死亡时可以买装备";
                 return false;
             }
             if (!player.Inventory.TryBuy(idOrKey, out reason)) return false;
@@ -170,7 +170,7 @@ namespace StarPlan
         {
             if (!CanShop(player))
             {
-                reason = "需要回到己方泉水附近才能卖装备";
+                reason = "在己方泉水附近或死亡时可以卖装备";
                 return false;
             }
             if (!player.Inventory.TrySell(zeroBasedSlot, out reason)) return false;
@@ -201,31 +201,10 @@ namespace StarPlan
             return participants.TryGetValue(actor, out var player) ? FindLane(player.Route) : null;
         }
 
-        public bool IsVisible(int viewerTeam, BattleActor target)
-        {
-            if (target == null || !target.Alive) return false;
-            if (viewerTeam < 0 || target.Team == viewerTeam) return true;
-            if (target.HasStatus("invisible")) return false;
-
-            var key = (viewerTeam, target.Id);
-            if (visibility.TryGetValue(key, out bool cached)) return cached;
-            foreach (var ally in Battle.Actors)
-            {
-                if (ally.Team != viewerTeam || !ally.Alive) continue;
-                float radius = Sight(ally);
-                if (radius <= 0 || !Within(ally.Position, target.Position, radius) ||
-                    !SightLine(ally.Position, target.Position)) continue;
-                return visibility[key] = true;
-            }
-            return visibility[key] = false;
-        }
-
         bool AllowsSelection(BattleActor source, BattleActor target)
         {
             if (source == null || target == null || source.Team == target.Team) return true;
-            if (source.Team < 0) return SightLine(source.Position, target.Position);
-            if (participants.TryGetValue(source, out var player) && !player.IsPlayer && player.Hero.Ai.FullVision)
-                return true;
+            if (source.Team < 0) return HasLocalSight(source.Position, target.Position);
             return IsVisible(source.Team, target);
         }
 
@@ -236,7 +215,7 @@ namespace StarPlan
             AdvancePlayers(next);
             AdvanceWaves(next);
             AdvanceCamps(next);
-            visibility.Clear();
+            InvalidateSight();
 
             foreach (var unit in units.Values) if (unit.Actor.Alive) UpdateUnit(unit, next);
             foreach (var player in roster) if (player.Actor.Alive) player.Bot?.Tick(this, player);
@@ -246,7 +225,7 @@ namespace StarPlan
             RecordDeaths();
             CheckModeVictory();
             RemoveDeadFieldUnits();
-            visibility.Clear();
+            InvalidateSight();
         }
 
         void CheckModeVictory()

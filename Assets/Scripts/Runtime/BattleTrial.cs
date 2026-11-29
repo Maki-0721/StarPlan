@@ -38,7 +38,7 @@ namespace StarPlan
             internal IReadOnlyDictionary<string, string> AnimationNames;
             internal string WeaponNode;
             internal bool Moving;
-            internal bool Defeated;
+            internal bool Defeated, Remembered;
             internal float ReadoutHeight;
             internal UnitModelMotion ModelMotion;
             internal Quaternion ModelRestRotation;
@@ -47,6 +47,9 @@ namespace StarPlan
             internal float BobOffset;
             internal Vector3 From;
             internal Vector3 To;
+            internal Vector2 Facing;
+            internal BattleState Form;
+            internal float Speed;
         }
 
         const float TargetRadius = 100f;
@@ -67,7 +70,8 @@ namespace StarPlan
         readonly Dictionary<string, Task<GltfImport>> importedModels = new Dictionary<string, Task<GltfImport>>(StringComparer.Ordinal);
         readonly Dictionary<int, GameObject> missiles = new Dictionary<int, GameObject>();
         readonly Dictionary<int, LineRenderer> zones = new Dictionary<int, LineRenderer>();
-        readonly List<(LineRenderer Line, float Ends)> pulses = new List<(LineRenderer, float)>();
+        readonly List<(LineRenderer Line, float Ends, BattleActor Owner, Vector2 Position)> pulses =
+            new List<(LineRenderer, float, BattleActor, Vector2)>();
         readonly HashSet<BattleActor> awaitingRespawn = new HashSet<BattleActor>();
         readonly HashSet<int> liveMarkers = new HashSet<int>();
         readonly BattleActor[] crystals = new BattleActor[2];
@@ -268,6 +272,9 @@ namespace StarPlan
         internal bool Visible(BattleActor actor) => match != null
             ? match.IsVisible(Player.Team, actor) : actor.Team == Player.Team || !actor.HasStatus("invisible");
 
+        internal bool IsEffectVisible(BattleActor owner, Vector2 point) =>
+            match == null || owner?.Team == Player.Team || match.CanSeePoint(Player.Team, point);
+
         internal bool TryReadoutPoints(BattleActor actor, out Vector3 feet, out Vector3 head) =>
             TryActorPoints(actor, true, out feet, out head);
 
@@ -354,17 +361,22 @@ namespace StarPlan
             effects.EndTick();
             foreach (var command in Session.PlayEvents)
             {
-                if (command.Actor == Player) world.PlayAnimation(command.Anim);
+                if (command.Actor == Player) world.PlayAnimation(command.Anim, command.Direction);
                 if (!Visible(command.Actor)) continue;
                 if (command.Actor != Player && command.Actor.Alive && units.TryGetValue(command.Actor, out var visual))
                 {
                     if (visual.ModelMotion.Enabled && PackFiles.NameComparer.Equals(command.Anim, "attack"))
                         visual.AttackAt = Time.time;
-                    visual.Motion?.Play(command.Anim);
+                    visual.Motion?.Play(command.Anim, command.Direction);
                 }
+                if (!IsEffectVisible(command.Actor, command.Position)) continue;
                 if ((command.Visual != null || !string.IsNullOrWhiteSpace(command.Vfx)) && !effects.Play(command) &&
                     !string.IsNullOrWhiteSpace(command.Vfx)) PlayVfx(command);
-                PlaySound(command);
+                if (command.Anim == "attack" && command.Target != null &&
+                    match?.UnitFor(command.Actor) is MatchUnit spec && spec.Battle?.StartAttack == null &&
+                    spec.AttackVisual is UnitAttackVisual strike)
+                    effects.Strike(command, strike);
+                else PlaySound(command);
             }
             PlayLifeEvents();
             foreach (var feedback in Session.HealthFeedback)
@@ -382,15 +394,26 @@ namespace StarPlan
             float fraction = Mathf.Clamp01((float)((Time.timeAsDouble - Time.fixedTimeAsDouble) / TrainingWorld.Step));
             if (playerLiftFrom != 0 || playerLiftTo != 0)
                 world.Player.position += Vector3.up * Mathf.Lerp(playerLiftFrom, playerLiftTo, fraction);
+            world.RenderPlayerAccessories();
             foreach (var visual in units.Values)
             {
+                if (!visual.Root.gameObject.activeSelf || visual.Remembered) continue;
                 visual.Root.position = Vector3.Lerp(visual.From, visual.To, fraction);
-                if (visual.Model && visual.ModelMotion.Enabled && visual.Root.gameObject.activeSelf)
-                    AnimateModel(visual);
+                Vector2 aim = visual.Motion?.Aim ?? Vector2.zero;
+                if (!visual.Defeated)
+                {
+                    bool aiming = aim.sqrMagnitude > .0001f;
+                    visual.Root.rotation = TrainingWorld.RenderHeading(visual.Root.rotation,
+                        aiming ? aim : visual.Facing, aiming);
+                    visual.Motion?.Move(visual.Form, visual.Speed);
+                }
+                if (visual.Model && visual.ModelMotion.Enabled) AnimateModel(visual);
+                visual.Motion?.RenderAccessories();
             }
             RenderSelection(target);
             foreach (var pulse in pulses)
-                if (pulse.Line.enabled && Time.time >= pulse.Ends) pulse.Line.enabled = false;
+                if (pulse.Line.enabled && (Time.time >= pulse.Ends || !IsEffectVisible(pulse.Owner, pulse.Position)))
+                    pulse.Line.enabled = false;
             effects.Render(view, fraction);
         }
 
@@ -440,12 +463,17 @@ namespace StarPlan
             foreach (var actor in Session.Actors)
             {
                 if (actor == Player || match == null && actor.Kind == BattleUnitKind.Crystal) continue;
-                if (!actor.Alive)
+                bool structure = match != null && actor.IsStructure;
+                bool remembered = false;
+                bool visible = structure ? match.PresentStructure(Player.Team, actor, out remembered) : Visible(actor);
+                if (!actor.Alive && !remembered)
                 {
                     ghosts.End(actor);
                     if (units.TryGetValue(actor, out var dead))
                     {
                         bool keepForRespawn = match != null && actor.Kind == BattleUnitKind.Hero;
+                        if (keepForRespawn && dead.Root.gameObject.activeSelf && !IsEffectVisible(actor, actor.Position))
+                            dead.Root.gameObject.SetActive(false);
                         bool playing = (keepForRespawn || actor.Hero != null) && PresentDefeat(actor, dead);
                         if (!playing && !keepForRespawn) RemoveUnit(actor, dead);
                     }
@@ -469,11 +497,12 @@ namespace StarPlan
                     ColorModel(actor, isDummy, out var shape, out var material, out var size);
                     size *= primitiveScale;
                     var body = Shape(shape, node, material);
+                    if (path != null) body.SetActive(false);
                     body.transform.localPosition = Vector3.up * (shape == PrimitiveType.Cylinder ? size.y : size.y * .5f);
                     body.transform.localScale = size;
                     visual = new UnitView
                     {
-                        Root = node, Body = body.transform, From = at, To = at,
+                        Root = node, Body = body.transform, From = at, To = at, Facing = actor.Facing,
                         ReadoutHeight = BaselineHeight(actor) * primitiveScale
                     };
                     units.Add(actor, visual);
@@ -488,22 +517,28 @@ namespace StarPlan
                     else if (actor.Hero != null) _ = PaintPrimitiveHeroAsync(actor, visual, roster?.Skin);
                 }
 
-                bool visible = Visible(actor);
                 bool wasVisible = visual.Root.gameObject.activeSelf;
-                visual.Root.gameObject.SetActive(visible);
-                if (visual.Defeated || visible && !wasVisible) visual.Motion?.Reset();
+                if (wasVisible != visible) visual.Root.gameObject.SetActive(visible);
+                visual.Remembered = remembered;
+                if (!visible || remembered) continue;
+                bool reset = visual.Defeated || visible && !wasVisible;
+                if (reset) visual.Motion?.Reset();
                 visual.Defeated = false;
                 ghosts.Apply(actor, visual.Root);
-                visual.From = visual.To;
-                visual.To = world.GroundPoint(actor.Position) + Vector3.up * (actor.VisualHeight * .01f);
+                Vector3 next = world.GroundPoint(actor.Position) + Vector3.up * (actor.VisualHeight * .01f);
+                visual.From = reset ? next : visual.To;
+                visual.To = next;
                 if (visual.ModelNodes?.Apply(actor.ModelStates) == true)
                     MeasureUnit(actor, visual);
-                visual.Moving = (visual.To - visual.From).sqrMagnitude > .000001f;
-                if (visible) visual.Motion?.Move(actor.Form, visual.Moving);
+                visual.Speed = TrainingWorld.PlanarSpeed(visual.To - visual.From);
+                visual.Moving = visual.Speed > .035f;
+                visual.Form = actor.Form;
+                visual.Facing = actor.Facing;
                 if (match != null && (actor.Kind == BattleUnitKind.Tower || actor.Kind == BattleUnitKind.Crystal))
+                {
                     visual.Root.rotation = Quaternion.Euler(0, match.PlacementYaw(actor), 0);
-                else if (actor.Facing.sqrMagnitude > .0001f)
-                    visual.Root.rotation = Quaternion.LookRotation(new Vector3(actor.Facing.x, 0, actor.Facing.y), Vector3.up);
+                    visual.Facing = Vector2.zero;
+                }
             }
             foreach (var lost in units.Keys.Where(actor => !Session.Actors.Contains(actor)).ToArray())
                 RemoveUnit(lost, units[lost]);
@@ -594,7 +629,7 @@ namespace StarPlan
                 appearance = null;
                 body.gameObject.SetActive(true);
                 visual.Body.gameObject.SetActive(false);
-                if (body.gameObject.activeInHierarchy && actor.Alive) visual.Motion.Move(actor.Form, visual.Moving);
+                if (body.gameObject.activeInHierarchy && actor.Alive) visual.Motion.Move(actor.Form, visual.Speed);
                 MeasureUnit(actor, visual);
                 ready = true;
             }
@@ -604,7 +639,12 @@ namespace StarPlan
             }
             finally
             {
-                if (!ready && body) Object.Destroy(body.gameObject);
+                if (!ready)
+                {
+                    if (body) Object.Destroy(body.gameObject);
+                    if (!disposed && visual.Body && units.TryGetValue(actor, out var current) && current == visual)
+                        visual.Body.gameObject.SetActive(true);
+                }
                 appearance?.Dispose();
             }
         }
@@ -647,7 +687,7 @@ namespace StarPlan
             liveMarkers.Clear();
             foreach (var shot in Session.Projectiles)
             {
-                if (effects.Track(shot)) continue;
+                if (!IsEffectVisible(shot.Owner, shot.Position) || effects.Track(shot)) continue;
                 liveMarkers.Add(shot.Id);
                 if (!missiles.TryGetValue(shot.Id, out var marker))
                 {
@@ -673,7 +713,7 @@ namespace StarPlan
             liveMarkers.Clear();
             foreach (var area in Session.Areas)
             {
-                if (area.Global) continue;
+                if (area.Global || !IsEffectVisible(area.Owner, area.Position)) continue;
                 if (effects.Track(area)) continue;
                 liveMarkers.Add(area.Id);
                 if (!zones.TryGetValue(area.Id, out var line))
@@ -747,7 +787,7 @@ namespace StarPlan
             TintLine(line, VfxColor(cue.Actor, cue.Vfx, new Color32(245, 202, 109, 255)));
             Circle(line, cue.Position, cue.Radius);
             line.enabled = true;
-            var active = (line, Time.time + .22f);
+            var active = (line, Time.time + .22f, cue.Actor, cue.Position);
             if (reuse < 0) pulses.Add(active);
             else pulses[reuse] = active;
         }
@@ -764,7 +804,7 @@ namespace StarPlan
             return character != null && character.Sounds.TryGetValue(key, out var heroFile) ? heroFile : null;
         }
 
-        void PlaySound(BattlePlayEvent cue)
+        internal void PlaySound(BattlePlayEvent cue)
         {
             if (!audio || string.IsNullOrWhiteSpace(cue.Sound)) return;
             var actor = cue.Actor;

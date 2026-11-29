@@ -23,6 +23,7 @@ namespace StarPlan
             var lanes = new List<MatchLane>();
             var towers = new List<MatchTower>();
             var camps = new List<MatchCamp>();
+            var brushes = new List<MatchBrush>();
             bool enabled = document.Find("Rules") != null || document.Find("Seat") != null ||
                 document.Find("Wave") != null;
             foreach (var section in document.Sections)
@@ -50,6 +51,8 @@ namespace StarPlan
                     }
                     else if (HasPrefix(section, "Camp"))
                         camps.Add(ReadCamp(document, section, units, warn));
+                    else if (HasPrefix(section, "Brush"))
+                        brushes.Add(ReadBrush(document, section));
                 }
                 catch (PackReadException error)
                 {
@@ -65,6 +68,7 @@ namespace StarPlan
                 Wave = ReadWave(document, lanes, units, warn),
                 Towers = towers.AsReadOnly(),
                 Camps = camps.AsReadOnly(),
+                Brushes = brushes.AsReadOnly(),
                 Units = new ReadOnlyDictionary<string, MatchUnit>(units),
                 CrystalUnit = OptionalUnit(document, "Crystal", "unit", MatchUnitKind.Crystal, units, warn),
                 TeamACrystalUnit = OptionalUnit(document, "Crystal", "teamAUnit", MatchUnitKind.Crystal, units, warn),
@@ -121,6 +125,7 @@ namespace StarPlan
                     Number(document, "Motion", "period", 2.8f, true), Number(document, "Motion", "sway", 0),
                     Number(document, "Motion", "runLean", 0), Number(document, "Motion", "attackLean", 0),
                     Number(document, "Motion", "attackCrouch", 0), Number(document, "Motion", "attackLunge", 0) / UnitsPerMeter),
+                AttackVisual = UnitAttackVisual.Read(document, battle),
                 ModelYaw = Number(document, "Info", "modelYaw", 0),
                 WaveAdvance = Number(document, "Info", "waveAdvance", 0) / UnitsPerMeter,
                 Animations = animations,
@@ -292,6 +297,33 @@ namespace StarPlan
                 WaveDefense = Flag(document, section.Name, "waveDefense", false),
                 Lane = document.Get(section.Name, "lane").Value,
                 VisualWidth = Number(document, section.Name, "visualWidth", 0) / UnitsPerMeter
+            };
+        }
+
+        static MatchBrush ReadBrush(CnsDocument document, CnsDocument.Section section)
+        {
+            var field = Required(document, section, "rects");
+            var rects = new List<Rect>();
+            Vector2 low = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            Vector2 high = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            foreach (string piece in field.Value.Split('|'))
+            {
+                string[] numbers = piece.Split(',');
+                if (numbers.Length != 4) throw document.Error(field.Line, "rects 须写为 x1,z1,x2,z2，各矩形用 | 分隔");
+                float Read(int i) => Number(document, new CnsDocument.Field(numbers[i], field.Line), "草丛坐标");
+                var min = new Vector2(Read(0), Read(1));
+                var max = new Vector2(Read(2), Read(3));
+                if (min.x >= max.x || min.y >= max.y)
+                    throw document.Error(field.Line, "草丛矩形的右上角须大于左下角");
+                rects.Add(Rect.MinMaxRect(min.x, min.y, max.x, max.y));
+                low = Vector2.Min(min, low);
+                high = Vector2.Max(max, high);
+            }
+            return new MatchBrush
+            {
+                Id = Suffix(section),
+                Rectangles = rects.AsReadOnly(),
+                Bounds = Rect.MinMaxRect(low.x, low.y, high.x, high.y)
             };
         }
 

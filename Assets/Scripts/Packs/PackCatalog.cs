@@ -110,6 +110,16 @@ namespace StarPlan
                 {
                     string root = OpenSource(sourcePath, temporary, out string logicalPrefix);
                     var sources = Discover(root, logicalPrefix);
+                    string folder = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    if (logicalPrefix.Length == 0 && sources.Count == 0 &&
+                        (PackFiles.NameComparer.Equals(Path.GetFileName(Path.GetDirectoryName(folder)), "map") ||
+                         File.Exists(PackFiles.Find(root, "map.cns"))))
+                    {
+                        string name = Path.GetFileName(folder);
+                        string display = "map/" + name;
+                        sources.Add(new Source(PackKind.Map, display, root, display, "map.cns", name));
+                        return Load(sources, temporary, diagnostics, mergeMap: true);
+                    }
                     return Load(sources, temporary, diagnostics);
                 }
                 catch (Exception exception) when (PackFiles.IsReadError(exception))
@@ -198,14 +208,23 @@ namespace StarPlan
             return children[0];
         }
 
-        PackRefreshResult Load(List<Source> sources, string temporary, List<PackDiagnostic> diagnostics)
+        PackRefreshResult Load(List<Source> sources, string temporary, List<PackDiagnostic> diagnostics, bool mergeMap = false)
         {
             var current = new Dictionary<string, Loaded>(PackFiles.NameComparer);
             var ids = new Dictionary<PackKind, Dictionary<string, Loaded>>();
             foreach (PackKind kind in Enum.GetValues(typeof(PackKind)))
                 ids.Add(kind, new Dictionary<string, Loaded>(PackFiles.NameComparer));
 
-            var packs = new List<ContentPack>();
+            if (mergeMap)
+            {
+                foreach (var pair in previous)
+                {
+                    if (PackFiles.NameComparer.Equals(pair.Key, sources[0].Key)) continue;
+                    current.Add(pair.Key, pair.Value);
+                    ids[pair.Value.Kind].Add(pair.Value.Pack.Id, pair.Value);
+                }
+            }
+
             int added = 0, updated = 0, failed = 0;
             for (int index = 0; index < sources.Count; index++)
             {
@@ -246,18 +265,17 @@ namespace StarPlan
 
                 selectedIds.Add(item.Pack.Id, item);
                 current.Add(source.Key, item);
-                packs.Add(item.Pack);
                 if (lastGood == null) added++;
                 else if (!StringComparer.Ordinal.Equals(lastGood.Fingerprint, item.Fingerprint)) updated++;
             }
 
             int removed = previous.Keys.Count(key => !current.ContainsKey(key));
-            var snapshot = CreateSnapshot(packs, diagnostics, out int rejectedEquipment);
+            var snapshot = CreateSnapshot(current.Values.Select(item => item.Pack), diagnostics, out int rejectedEquipment);
             failed += rejectedEquipment;
             SaveAvailableIndex(current, temporary, diagnostics);
             previous = current;
             Current = snapshot;
-            return new PackRefreshResult(snapshot, diagnostics.AsReadOnly(), true, added, updated, removed, failed);
+            return new PackRefreshResult(snapshot, diagnostics.AsReadOnly(), true, added, updated, removed, failed, mergeMap);
 
             void ReportFailure(string file, int line, string message, Loaded lastGood)
             {

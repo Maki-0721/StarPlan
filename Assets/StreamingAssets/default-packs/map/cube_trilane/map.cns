@@ -14,15 +14,41 @@ teamB = 2890, 900
 health = 2400
 unit = prism
 
+[Spawn teamA]
+topFighter = -2720, -665
+topMage = -2530, -696
+mid = -2515, -886
+jungle = -2620, -1245
+bottomMarksman = -2520, -1070
+bottomTank = -2680, -1060
+bottomSupport = -2815, -1045
+
+[Spawn teamB]
+topFighter = 2720, 665
+topMage = 2530, 696
+mid = 2515, 886
+jungle = 2620, 1245
+bottomMarksman = 2520, 1070
+bottomTank = 2680, 1060
+bottomSupport = 2815, 1045
+
 [Position]
-top = fighter, tank
-mid = mage, assassin
-bottom = marksman, support
+topFighter = fighter
+topMage = mage
+mid = assassin, mage
+jungle = jungle
+bottomMarksman = marksman
+bottomTank = tank
+bottomSupport = support
 
 [Seat]
-top = top
+topFighter = top
+topMage = top
 mid = mid
-bottom = bottom
+jungle = jungle
+bottomMarksman = bottom
+bottomTank = bottom
+bottomSupport = bottom
 
 [Rules]
 startGold = 180
@@ -49,39 +75,83 @@ path = -2690, -900; -2250, -1250; -1500, -1640; 0, -1640; 1500, -1640; 2250, -12
 
 [Wave]
 lanes = top, mid, bottom
-units = cube_melee, cube_melee, cube_ranged
+units = cube_melee, cube_melee, cube_ranged, cube_ranged
 first = 12
 interval = 19
+spacing = 65
+spawnDistance = 220
 
 [Tower teamA_top]
+lane = top
 unit = cube_tower
 team = teamA
 position = -1450, 1430
 
 [Tower teamA_mid]
+lane = mid
 unit = cube_tower
 team = teamA
 position = -1440, 190
 
 [Tower teamA_bottom]
+lane = bottom
 unit = cube_tower
 team = teamA
 position = -1450, -1430
 
 [Tower teamB_top]
+lane = top
 unit = cube_tower
 team = teamB
 position = 1450, 1430
 
 [Tower teamB_mid]
+lane = mid
 unit = cube_tower
 team = teamB
 position = 1440, -190
 
 [Tower teamB_bottom]
+lane = bottom
 unit = cube_tower
 team = teamB
 position = 1450, -1430
+
+[Tower teamA_top_inner]
+unit = cube_tower
+team = teamA
+lane = top
+position = -2390, 740
+
+[Tower teamA_mid_inner]
+unit = cube_tower
+team = teamA
+lane = mid
+position = -2235, -842
+
+[Tower teamA_bottom_inner]
+unit = cube_tower
+team = teamA
+lane = bottom
+position = -2205, -1460
+
+[Tower teamB_top_inner]
+unit = cube_tower
+team = teamB
+lane = top
+position = 2205, 1460
+
+[Tower teamB_mid_inner]
+unit = cube_tower
+team = teamB
+lane = mid
+position = 2235, 842
+
+[Tower teamB_bottom_inner]
+unit = cube_tower
+team = teamB
+lane = bottom
+position = 2390, -740
 
 [Camp north]
 monsters = shard_keeper, moon_owl
@@ -96,6 +166,20 @@ position = 0, -805
 positions = -110, -805; 110, -805
 firstSpawn = 14
 respawn = 32
+
+[Camp west_grove]
+monsters = stardust_fox, shard_keeper
+position = -1815, 540
+positions = -1905, 505; -1725, 575
+firstSpawn = 18
+respawn = 34
+
+[Camp east_grove]
+monsters = stardust_fox, shard_keeper
+position = 1815, -540
+positions = 1905, -505; 1725, -575
+firstSpawn = 18
+respawn = 34
 
 [Shop]
 radius = 620
@@ -154,4 +238,23 @@ walkable = false
 
 [Wave siege]
 every = 3
-units = cube_melee, cube_melee, cube_siege
+units = cube_melee, cube_melee, cube_ranged, cube_siege
+
+; 方块三路场的成对草丛。
+[Brush north_river_west]
+rects = -520,985,-180,1225
+
+[Brush north_river_east]
+rects = 135,985,490,1215
+
+[Brush south_river_east]
+rects = 180,-1225,520,-985
+
+[Brush south_river_west]
+rects = -490,-1215,-135,-985
+
+[Brush top_lane_approach]
+rects = 1640,960,1940,1210
+
+[Brush bottom_lane_approach]
+rects = -1940,-1210,-1640,-960

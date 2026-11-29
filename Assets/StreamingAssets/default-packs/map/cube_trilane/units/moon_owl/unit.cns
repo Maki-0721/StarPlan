@@ -45,3 +45,30 @@ runLean = 13
 attackLean = 15
 attackCrouch = 0.045
 attackLunge = 39
+
+[AttackVisual]
+launch = PresentationStrike
+impact = PresentationImpact
+
+[Effect PresentationStrike]
+type = play
+vfx = impact
+vfxColor = #CAB1FF
+vfxWidth = 16
+vfxRadius = 55.5
+vfxTime = 0.23
+vfxCount = 5
+sound = arcane_pulse
+soundVolume = 0.7
+vfxAttach = ground
+
+[Effect PresentationImpact]
+type = play
+vfx = impact
+vfxColor = #CAB1FF
+vfxRadius = 37
+vfxTime = 0.19
+vfxCount = 5
+vfxAttach = ground
+sound = hit_magic
+soundVolume = 0.58

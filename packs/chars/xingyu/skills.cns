@@ -35,6 +35,7 @@ vfxColor = #ADA3FF
 vfxWidth = 28
 vfxTrailLength = 155
 vfxCount = 5
+vfxAttach = hand_l
 
 [Effect Staff.hit]
 type = damage
@@ -71,6 +72,7 @@ vfxScale = 1.18
 vfxWidth = 57
 vfxTrailLength = 243
 vfxCount = 9
+vfxAttach = hand_l
 
 [Effect StarBolt.hit]
 type = damage

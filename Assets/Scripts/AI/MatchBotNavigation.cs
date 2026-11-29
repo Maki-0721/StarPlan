@@ -147,7 +147,7 @@ namespace StarPlan
             foreach (var shot in match.Battle.Projectiles)
             {
                 if (!ThreatTo(actor, shot) || !TimeToContact(actor.Position, actor.MoveDirection * speed, shot, body, out float seconds) ||
-                    seconds >= contact) continue;
+                    seconds >= contact || !match.CanSeePoint(actor.Team, shot.Position)) continue;
                 if (!dodgeRolls.TryGetValue(shot.Id, out bool accepts))
                     dodgeRolls[shot.Id] = accepts = Roll(profile.Dodge * (100 - settings.Mistake) / 100);
                 if (!accepts) continue;
@@ -165,7 +165,8 @@ namespace StarPlan
                 Vector2 goal = actor.Position + direction * (radius + speed * Mathf.Max(contact, BattleSession.TickSeconds));
                 if (!ClearPurpose(match, actor.Position, goal) || UnsafeTower(match, actor, goal) ||
                     match.Battle.Projectiles.Any(shot => ThreatTo(actor, shot) &&
-                        TimeToContact(actor.Position, direction * speed, shot, body, out _))) continue;
+                        TimeToContact(actor.Position, direction * speed, shot, body, out _) &&
+                        match.CanSeePoint(actor.Team, shot.Position))) continue;
                 dodgeGoal = goal;
                 Travel(match, actor, goal);
                 return true;
@@ -205,8 +206,9 @@ namespace StarPlan
         }
 
         bool UnsafeTower(MatchSession match, BattleActor actor, Vector2 point) =>
-            match.Battle.Actors.Any(tower => tower.Alive && tower.Kind == BattleUnitKind.Tower && tower.Team != actor.Team &&
-                InReach(tower.Position, point, tower.AttackRange) && (HealthPercent(actor) <= profile.RetreatHealth ||
+            match.Battle.Actors.Any(tower => tower.Kind == BattleUnitKind.Tower && tower.Team != actor.Team &&
+                InReach(tower.Position, point, tower.AttackRange) && match.TowerThreatKnown(actor.Team, tower) &&
+                (HealthPercent(actor) <= profile.RetreatHealth ||
                     match.Map.Match.Wave != null && !match.Battle.Actors.Any(ally => ally.Alive &&
                         ally.Kind == BattleUnitKind.Minion && ally.Team == actor.Team && InReach(tower.Position, ally.Position, tower.AttackRange))));
 

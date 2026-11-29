@@ -6,6 +6,12 @@ Shader "StarPlan/Minimap"
         _Color ("Tint", Color) = (1,1,1,1)
         _Space ("Background", Color) = (0.02745,0.03922,0.1098,1)
         _Grid ("Grid", Color) = (0.6549,0.68235,0.81176,1)
+        [HideInInspector] _VisionTex ("Team sight", 2D) = "white" {}
+        [HideInInspector] _VisionEnabled ("Fog enabled", Float) = 0
+        [HideInInspector] _VisionBounds ("World mapping", Vector) = (0,0,1,1)
+        [HideInInspector] _VisionMapCenter ("Map center", Vector) = (0,0,0,0)
+        [HideInInspector] _VisionMapRight ("Map right", Vector) = (1,0,0,0)
+        [HideInInspector] _VisionMapUp ("Map up", Vector) = (0,1,0,0)
         [HideInInspector] _StencilComp ("Stencil Comparison", Float) = 8
         [HideInInspector] _Stencil ("Stencil ID", Float) = 0
         [HideInInspector] _StencilOp ("Stencil Operation", Float) = 0
@@ -41,6 +47,7 @@ Shader "StarPlan/Minimap"
             #pragma multi_compile_local _ UNITY_UI_ALPHACLIP
             #include "UnityCG.cginc"
             #include "UnityUI.cginc"
+            #include "Assets/Resources/Shaders/StarPlanVisionSampling.cginc"
 
             struct Input
             {
@@ -58,6 +65,9 @@ Shader "StarPlan/Minimap"
             };
 
             sampler2D _MainTex;
+            sampler2D _VisionTex;
+            float4 _VisionBounds, _VisionMapCenter, _VisionMapRight, _VisionMapUp;
+            fixed _VisionEnabled;
             fixed4 _Color;
             fixed4 _Space;
             fixed4 _Grid;
@@ -80,6 +90,13 @@ Shader "StarPlan/Minimap"
                 fixed3 subduedTerrain = lerp(terrain.rgb, luminance.xxx, .28) * .82;
 
                 float2 offset = input.uv - .5;
+                if (_VisionEnabled > .5)
+                {
+                    float2 world = _VisionMapCenter.xy + offset.x * _VisionMapRight.xy + offset.y * _VisionMapUp.xy;
+                    float2 uv = (world - _VisionBounds.xy) * _VisionBounds.zw;
+                    half4 tint = TeamVisionTint(SampleTeamVision(_VisionTex, uv, _VisionBounds.zw));
+                    subduedTerrain = lerp(subduedTerrain, tint.rgb, tint.a);
+                }
                 float radius = length(offset);
                 float ringDistance = abs(radius - floor(radius * 10 + .5) * .10);
                 float rings = (1 - smoothstep(.0008, .0048, ringDistance)) * step(.05, radius);
