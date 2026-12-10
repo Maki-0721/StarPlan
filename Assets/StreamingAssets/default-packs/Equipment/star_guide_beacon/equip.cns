@@ -1,0 +1,29 @@
+[Stats]
+maxHealth = 145
+magicAttack = 40
+manaRegen = 1.7
+cooldownReduction = 9
+
+[Info]
+icon = icon.png
+format = 1
+id = star_guide_beacon
+name = 引路微灯
+price = 790
+tier = complete
+recipe = star_lantern_sigil, star_sundial_shard
+
+[Active]
+name = 提灯护航
+desc = 为 6.5 米内指针下的友方英雄施加 65 + 6% 目标最大生命的护盾，持续 3 秒。
+aim = unit
+target = ally
+unitType = hero
+range = 650
+cooldown = 40
+trigger = key
+type = shield
+amount = 65 + 0.06 * target.maxHealth
+time = 3
+vfx = shield
+vfxColor = #99EAAB

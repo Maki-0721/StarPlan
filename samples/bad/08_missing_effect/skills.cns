@@ -1,0 +1,18 @@
+; format 从同包 hero.cns 继承。
+
+[Skill Q]
+cooldown = 8
+aim = direction
+state = Q.cast
+
+[State Q.cast]
+time = 0.25
+anim = skill1
+
+[Effect Q.cast.fire]
+trigger = time >= 0.2
+type = projectile
+speed = 1200
+damage = 80
+scale = physicalAttack * 0.7
+onHit = Q.notFound             ; 故意引用不存在的 [Effect Q.notFound]

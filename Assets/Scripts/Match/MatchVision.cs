@@ -8,12 +8,14 @@ namespace StarPlan
         internal readonly Vector2 Position;
         internal readonly float Radius;
         internal readonly int Brush;
+        internal readonly bool RevealsBrush;
 
-        internal MatchSightSource(Vector2 position, float radius, int brush)
+        internal MatchSightSource(Vector2 position, float radius, int brush, bool revealsBrush = false)
         {
             Position = position;
             Radius = radius;
             Brush = brush;
+            RevealsBrush = revealsBrush;
         }
     }
 
@@ -91,8 +93,9 @@ namespace StarPlan
                     if (radius > 0) sightFootprints.Add(new MatchSightFootprint(actor.Position, radius));
                 }
 
-                float sight = Sight(actor);
-                if (sight > 0) sightSources[team].Add(new MatchSightSource(actor.Position, sight, BrushAt(actor.Position)));
+                bool ward = actor.Kind == BattleUnitKind.Ward;
+                float sight = ward ? WardSight : Sight(actor);
+                if (sight > 0) sightSources[team].Add(new MatchSightSource(actor.Position, sight, BrushAt(actor.Position), ward));
             }
         }
 
@@ -123,7 +126,7 @@ namespace StarPlan
             RefreshSight();
             foreach (var source in sightSources[team])
             {
-                if (brush != 0 && source.Brush != brush || !Within(source.Position, point, source.Radius)) continue;
+                if (brush != 0 && source.Brush != brush && !source.RevealsBrush || !Within(source.Position, point, source.Radius)) continue;
                 if (MatchSightFootprint.Clear(sightFootprints, source.Position, point) &&
                     SightLine(source.Position, point)) return true;
             }

@@ -1,0 +1,29 @@
+[Stats]
+maxHealth = 160
+magicAttack = 21
+magicResist = 23
+healthRegen = 2.2
+cooldownReduction = 5
+
+[Info]
+icon = icon.png
+format = 1
+id = star_clear_signal
+name = 澄空铃
+price = 805
+tier = complete
+recipe = star_lantern_sigil, star_moon_weave
+
+[Active]
+name = 澄音解缚
+desc = 为 6.2 米内指针下的友方英雄清除可解除的控制和减速。
+aim = unit
+target = ally
+unitType = hero
+range = 620
+cooldown = 52
+trigger = key
+type = cleanse
+vfx = healSparkle
+vfxColor = #BEEBFF
+vfxAttach = chest

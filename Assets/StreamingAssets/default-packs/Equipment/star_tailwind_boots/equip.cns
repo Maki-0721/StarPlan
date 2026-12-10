@@ -1,0 +1,12 @@
+[Stats]
+moveSpeed = 37
+attackSpeed = 0.16
+
+[Info]
+icon = icon.png
+format = 1
+id = star_tailwind_boots
+name = 追羽战靴
+price = 410
+tier = complete
+recipe = core_boots, core_attack_speed

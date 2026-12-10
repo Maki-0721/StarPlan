@@ -1,0 +1,14 @@
+[Stats]
+physicalAttack = 11
+healthRegen = 1.1
+lifeSteal = 5
+
+[Info]
+icon = icon.png
+format = 1
+id = star_garnet_fang
+name = 赤砾牙
+price = 370
+tier = component
+recipe = core_attack, core_health_regen
+desc = 普攻造成伤害时，按实际伤害回复自身生命。

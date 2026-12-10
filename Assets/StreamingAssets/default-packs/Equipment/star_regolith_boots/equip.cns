@@ -1,0 +1,13 @@
+[Stats]
+moveSpeed = 34
+armor = 14
+magicResist = 7
+
+[Info]
+icon = icon.png
+format = 1
+id = star_regolith_boots
+name = 磁陨铁靴
+price = 435
+tier = complete
+recipe = core_boots, core_armor

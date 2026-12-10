@@ -31,4 +31,4 @@ trigger = distance <= 560 && healthPercent >= 38 && cooldownQ <= 0
 use = Q, E, attack
 
 [Build]
-items = cube_attack, cube_health, cube_combined, cube_passive
+items = core_attack, star_garnet_fang, star_sanguine_chain, core_boots, star_tailwind_boots, star_rail_splitter

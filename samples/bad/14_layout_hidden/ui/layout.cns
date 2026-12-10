@@ -1,0 +1,5 @@
+[Info]
+format = 1
+
+[Element readButton]
+visible = false

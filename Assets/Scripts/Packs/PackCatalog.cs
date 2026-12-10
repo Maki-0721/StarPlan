@@ -53,35 +53,43 @@ namespace StarPlan
         readonly object refreshLock = new object();
         readonly string cacheRoot;
         readonly IReadOnlyList<MapPack> builtInMaps;
-        internal IReadOnlyList<PackDiagnostic> BuiltInMapNotes { get; }
+        readonly IReadOnlyList<EquipmentPack> builtInEquipment;
+        readonly IReadOnlyList<ModePack> bundledModes;
+        internal IReadOnlyList<PackDiagnostic> BuiltInNotes { get; }
         Dictionary<string, Loaded> previous = new Dictionary<string, Loaded>(PackFiles.NameComparer);
         public PackSnapshot Current { get; private set; } = PackSnapshot.Empty;
 
-        public PackCatalog(string cacheRoot, string builtInRoot = null)
+        public PackCatalog(string cacheRoot, string builtInRoot = null, string bundledModeRoot = null)
         {
             this.cacheRoot = Path.GetFullPath(cacheRoot);
             var notes = new List<PackDiagnostic>();
-            builtInMaps = ReadBuiltInMaps(builtInRoot, notes);
-            BuiltInMapNotes = notes.AsReadOnly();
-            if (builtInMaps.Count > 0) Current = CreateSnapshot(Array.Empty<ContentPack>(), null, out _);
+            builtInMaps = ReadBuiltIn<MapPack>(builtInRoot, PackKind.Map, "内置地图", notes);
+            builtInEquipment = ReadBuiltIn<EquipmentPack>(builtInRoot, PackKind.Equipment, "内置装备", notes);
+            bundledModes = ReadBuiltIn<ModePack>(bundledModeRoot, PackKind.Mode, "随包模式", notes);
+            if (builtInMaps.Count > 0 || builtInEquipment.Count > 0 || bundledModes.Count > 0)
+                Current = CreateSnapshot(Array.Empty<ContentPack>(), notes, out _);
+            BuiltInNotes = notes.AsReadOnly();
             RestoreIndex();
         }
 
-        static IReadOnlyList<MapPack> ReadBuiltInMaps(string root, List<PackDiagnostic> notes)
+        static IReadOnlyList<T> ReadBuiltIn<T>(string root, PackKind kind, string label, List<PackDiagnostic> notes)
+            where T : ContentPack
         {
-            var maps = new List<MapPack>();
-            if (!Directory.Exists(root)) return maps;
+            var packs = new List<T>();
+            if (!Directory.Exists(root)) return packs;
             try
             {
-                foreach (var source in Discover(root, "内置/", PackKind.Map))
+                foreach (var source in Discover(root, "内置/", kind))
                 {
                     try
                     {
-                        var reader = new PackReader(source.Path, source.Path, source.Display, notes);
-                        var map = (MapPack)reader.Read(PackKind.Map, source.MainFile, source.DefaultId);
-                        if (maps.Any(other => PackFiles.NameComparer.Equals(other.Id, map.Id)))
-                            throw new PackReadException(map.SourceFile, reader.IdLine, "重复的内置地图 ID：" + map.Id);
-                        maps.Add(map);
+                        string directory = source.IsFile ? Path.GetDirectoryName(source.Path) : source.Path;
+                        string display = source.IsFile ? source.ParentDisplay : source.Display;
+                        var reader = new PackReader(directory, directory, display, notes);
+                        var pack = (T)reader.Read(kind, source.MainFile, source.DefaultId);
+                        if (packs.Any(other => PackFiles.NameComparer.Equals(other.Id, pack.Id)))
+                            throw new PackReadException(pack.SourceFile, reader.IdLine, "重复的" + label + " ID：" + pack.Id);
+                        packs.Add(pack);
                     }
                     catch (PackReadException error)
                     {
@@ -95,9 +103,9 @@ namespace StarPlan
             }
             catch (Exception error) when (PackFiles.IsReadError(error))
             {
-                notes.Add(new PackDiagnostic(PackSeverity.Error, "内置地图", 0, PackFiles.DescribeError(error)));
+                notes.Add(new PackDiagnostic(PackSeverity.Error, label, 0, PackFiles.DescribeError(error)));
             }
-            return maps.AsReadOnly();
+            return packs.AsReadOnly();
         }
 
         public PackRefreshResult Refresh(string sourcePath)
@@ -432,14 +440,22 @@ namespace StarPlan
         {
             var packs = source.ToArray();
             var heroes = packs.OfType<HeroPack>().ToArray();
-            var equipment = packs.OfType<EquipmentPack>().ToArray();
+            var equipment = packs.OfType<EquipmentPack>().ToList();
+            var externalEquipmentIds = new HashSet<string>(equipment.Select(pack => pack.Id), PackFiles.NameComparer);
+            equipment.AddRange(builtInEquipment.Where(pack => !externalEquipmentIds.Contains(pack.Id)));
             var shop = ShopCatalog.Build(equipment.Select(pack => pack.ShopItem).Concat(heroes.SelectMany(hero => hero.OwnedShopItems)),
                 diagnostics, out rejectedEquipment);
+            // 同 ID 的外部地图盖过内置地图，和装备、模式一致；留在内置地图原来的位置，默认选中的地图不变。
+            var externalMaps = packs.OfType<MapPack>().ToArray();
             var builtInIds = new HashSet<string>(builtInMaps.Select(map => map.Id), PackFiles.NameComparer);
-            var maps = builtInMaps.Concat(packs.OfType<MapPack>().Where(map => !builtInIds.Contains(map.Id))).ToArray();
+            var maps = builtInMaps.Select(map => externalMaps.FirstOrDefault(item => PackFiles.NameComparer.Equals(item.Id, map.Id)) ?? map)
+                .Concat(externalMaps.Where(map => !builtInIds.Contains(map.Id))).ToArray();
+            var modes = packs.OfType<ModePack>().ToList();
+            var selectedModeIds = new HashSet<string>(modes.Select(mode => mode.Id), PackFiles.NameComparer);
+            modes.AddRange(bundledModes.Where(mode => !selectedModeIds.Contains(mode.Id)));
             return new PackSnapshot(Array.AsReadOnly(heroes), Array.AsReadOnly(maps),
                 Array.AsReadOnly(equipment.Where(pack => shop.Find(pack.Id, null) != null).ToArray()),
-                packs.OfType<LayoutPack>().FirstOrDefault(), shop, Array.AsReadOnly(packs.OfType<ModePack>().ToArray()));
+                packs.OfType<LayoutPack>().FirstOrDefault(), shop, modes.AsReadOnly());
         }
 
         static List<Source> Discover(string root, string logicalPrefix, PackKind? only = null)

@@ -244,6 +244,7 @@ namespace StarPlan
         readonly Image planet, sky;
         readonly Text glyph;
         readonly RawImage art;
+        Material fallen;
         int revision;
 
         internal HeroPortraitBadge(RectTransform slot, int textSize, string artNode = "Portrait art")
@@ -282,6 +283,15 @@ namespace StarPlan
             art.texture = null;
             art.enabled = sky.enabled = false;
             glyph.enabled = true;
+        }
+
+        internal void SetFallen(Material grayscale)
+        {
+            if (fallen == grayscale) return;
+            fallen = grayscale;
+            art.material = planet.material = sky.material = grayscale;
+            art.color = planet.color = sky.color = grayscale ? new Color32(183, 183, 183, 255) : Color.white;
+            glyph.color = grayscale ? new Color32(185, 185, 185, 255) : StarTheme.Title;
         }
     }
 }

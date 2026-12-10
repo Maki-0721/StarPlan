@@ -407,6 +407,9 @@ namespace StarPlan
             Vector3 aim = forward * Mathf.Cos(angle) + up * Mathf.Sin(angle);
             Vector3 head = points[arms.Head];
             Vector3 restFacing = Vector3.Cross(joints[arms.Right].RestPoint - joints[arms.Left].RestPoint, up).normalized;
+            // 骨架的左右名字可能是镜像的（R_ 在身体左边），叉乘会得到朝后的方向，
+            // 抬弓时头会被转 180° 看向身后。以身体朝向为准纠正正负。
+            if (Vector3.Dot(restFacing, forward) < 0) restFacing = -restFacing;
             if (restFacing.sqrMagnitude > .5f)
             {
                 Quaternion restToPose = poses[arms.Head] * Quaternion.Inverse(joints[arms.Head].Rest);

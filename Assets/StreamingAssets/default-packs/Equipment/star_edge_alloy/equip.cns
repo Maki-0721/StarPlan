@@ -1,0 +1,11 @@
+[Stats]
+physicalAttack = 18
+
+[Info]
+icon = icon.png
+format = 1
+id = star_edge_alloy
+name = 星刃合金
+price = 360
+tier = component
+recipe = core_attack, core_attack

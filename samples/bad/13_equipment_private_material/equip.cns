@@ -1,0 +1,9 @@
+[Stats]
+magicAttack = 20
+
+[Info]
+format = 1
+id = test_bad_private_part
+name = 引用专属材料的通用装备
+price = 500
+recipe = cube_field:cube_attack

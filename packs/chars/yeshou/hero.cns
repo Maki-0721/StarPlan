@@ -19,7 +19,7 @@ skill1 = pounce
 skill2 = howl
 skill3 = clawrend
 skill4 = huntstance
-attack = slash
+attack = clawrend
 
 [Stats]
 maxHealth = 642

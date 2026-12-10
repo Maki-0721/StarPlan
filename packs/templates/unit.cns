@@ -1,38 +1,46 @@
-; 保存为地图包的 units/单位名/unit.cns。以下以可自行调数值的方块野怪为例。
+; ============================================================
+; 地图单位模板 unit.cns（星计划 0.6.6）——塔、小兵、野怪、水晶都用这一种文件
+; 用法：放在 packs\map\地图ID\units\单位ID\unit.cns。单位归地图管，只在这张地图里有效。
+;       map.cns 里的 [Wave] units、[Tower] unit、[Camp] monsters 写的就是这里的单位 ID。
+;       模型 model.glb 放在同一个文件夹，没有就显示方块。
+; 单位：距离厘米（100 = 1 米），时间秒。
+; 参考：《星计划使用说明书》教程三、第 11.4 节。
+; ============================================================
 
 [Info]
-id = ; 留空用文件夹名。
-name = ; 留空用 ID。
-kind = monster ; tower、minion、monster、crystal。
-model = cube ; 可省，也可填相对于单位目录的 GLB 路径。
+id = wolf                      ; 单位 ID（不写就用文件夹名）
+name = 林狼                     ; 显示名
+kind = monster                 ; tower 塔 / minion 小兵 / monster 野怪 / crystal 水晶
+; model = model.glb            ; 不写就找 model.glb，没有就是方块
+
+[Model]                        ; 可省
+scale = 1                      ; 外观缩放
+; teamGlow = emission          ; 塔和小兵的队伍发光染色；野怪不染色
 
 [Stats]
 maxHealth = 280
 physicalAttack = 24
-moveSpeed = 280
-attackSpeed = 0.85 ; 每秒普攻次数。
+attackSpeed = 0.85
+moveSpeed = 280                ; 塔写 0
+armor = 10
+magicResist = 10
 
-[Range] ; 100 = 1 米。
-sight = 465
-attack = 145
-leash = 630
+[Range]
+sight = 465                    ; 视野，多远发现敌人
+attack = 145                   ; 普攻距离
+leash = 630                    ; 野怪才用：被引离营地多远就放弃追击
 
-[AI]
-mode = passive ; passive 被攻击才还手，aggressive 发现敌人就攻击。
-target = nearest ; nearest、lowestHealth、attacker。
-helpCamp = true
-returnHeal = true
+[AI]                           ; 野怪才用
+mode = passive                 ; passive 被打才还手 / aggressive 看见就打
+target = attacker              ; nearest 最近 / lowestHealth 血最少 / attacker 打它的人
+helpCamp = true                ; 同营地的一起还手
+returnHeal = true              ; 脱战回营地时回满血
 
-[Reward]
+[Reward]                       ; 被击杀时给的奖励
 gold = 35
 exp = 55
-; teamEffect = team_boon ; 对应本文件中的 [Effect team_boon]。
+; teamEffect = wolf_blessing   ; 大野怪给击杀方全队的 buff，效果写在本文件的 [Effect 名字] 里
 
-[Growth] ; 单位刷出时按已过去的分钟数增加数值。
-maxHealth = 9
-physicalAttack = 1
-
-; [Skill pulse] ; 简单技能也可写成下面三项。
-; cooldown = 5
-; trigger = distance <= 150
-; damage = 28
+; [Growth]                     ; 可省；随时间变强，每分钟加多少
+; maxHealth = 20
+; physicalAttack = 1

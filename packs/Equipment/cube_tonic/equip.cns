@@ -1,12 +1,14 @@
 [Info]
 format = 1
 id = cube_tonic
-name = 方块回复消耗品
+name = 星芽酿
 icon = icon.png
 price = 100
 stack = 5
 
 [Active]
+name = 星芽酿
+desc = 饮用后立即恢复自身 45 点生命。
 cooldown = 1
 aim = none
 target = self

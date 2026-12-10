@@ -1,0 +1,18 @@
+[Info]
+icon = icon.png
+format = 1
+id = core_health_tonic
+name = 愈星露
+price = 70
+stack = 4
+
+[Active]
+name = 愈星露
+desc = 未满生命时，立即恢复 60 点生命。
+aim = none
+target = self
+condition = health < maxHealth
+cooldown = 8
+trigger = key
+type = heal
+amount = 60

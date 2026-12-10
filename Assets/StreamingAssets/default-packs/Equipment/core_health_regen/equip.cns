@@ -1,0 +1,9 @@
+[Stats]
+healthRegen = 1.1
+
+[Info]
+icon = icon.png
+format = 1
+id = core_health_regen
+name = 绵芽种
+price = 140

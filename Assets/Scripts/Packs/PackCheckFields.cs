@@ -15,7 +15,7 @@ namespace StarPlan
             "maxHealth", "maxMana", "physicalAttack", "magicAttack", "moveSpeed", "attackSpeed", "attackRange",
             "armor", "magicResist", "healthRegen", "manaRegen", "physicalPenetration", "magicPenetration",
             "armorPen", "armorPenPercent", "magicPen", "magicPenPercent", "criticalChance", "criticalDamage",
-            "cooldownReduction", "lifeSteal", "damageTaken", "outgoingDamage", "physicalDamageTaken", "magicDamageTaken", "minHealth"
+            "cooldownReduction", "lifeSteal", "spellVamp", "damageTaken", "outgoingDamage", "physicalDamageTaken", "magicDamageTaken", "minHealth"
         };
         const string Meta = "id name format";
         const string Defense = "armor magicResist damageTaken physicalDamageTaken magicDamageTaken minHealth immune";
@@ -24,7 +24,7 @@ namespace StarPlan
             "radius length interval count distance arc add set mul level onHit onDamage onKill onDeath onEnter onExit onEnd inside " +
             "kind pierce homing shape follow position direction status on slot unit state attack skill stat var anim " +
             "vfx vfxColor vfxAttach propAnim vfxTexture prop sound soundPitch soundVolume";
-        const string Item = "id name icon price stack recipe";
+        const string Item = "id name icon price stack recipe tier desc";
         const string Model = "scale material hide weaponNode yaw portraitYaw";
 
         static readonly Dictionary<string, string> Character = Create(
@@ -35,7 +35,10 @@ namespace StarPlan
             ("Effect", Effect + " " + string.Join(" ", BattleVfxSpec.Numbers)),
             ("Summon", "model ai " + string.Join(" ", Stats)), ("Item", Item + " " + string.Join(" ", Stats)),
             ("Active", Skill + " effects " + Effect + " " + string.Join(" ", BattleVfxSpec.Numbers)),
-            ("Passive", "effects " + Effect + " " + string.Join(" ", BattleVfxSpec.Numbers)));
+            ("Passive", "effects " + Effect + " " + string.Join(" ", BattleVfxSpec.Numbers)),
+            // 装备附伤与法力护盾（第 10.7 节）；读取在 ShopReader，检查器原先漏登记。
+            ("Proc", "kind damage amount cooldown window group"),
+            ("ManaGuard", "absorb reserve conversion returnRate"));
 
         static readonly Dictionary<string, string> Map = Create(
             ("Spawn", "teamA teamB"), ("Crystal", "teamA teamB health unit teamAUnit teamBUnit"),
@@ -59,13 +62,14 @@ namespace StarPlan
         static readonly Dictionary<string, string> Ai = Create(
             ("Behavior", "vision keepDistance retreatHealth dodge"), ("Strategy", "helpLane helpRange farm push objective"),
             ("SkillOrder", "order"), ("Build", "items"), ("Combo", "use trigger flankStatus flankSeconds"),
+            ("UseWhen", "Q W E R"),
             ("Support", "slot healthPercent minInjured urgentPercent"));
 
         static readonly Dictionary<string, string> Mode = Create(
             ("Maps", "allow tag"), ("Pick", "mode"), ("Win", "by kills time"));
 
         static readonly HashSet<string> NamedSections = new HashSet<string>(
-            "State Effect Skill Attack Summon Item Active Passive Box Lane Tower Camp Brush Wave Combo Element Desktop".Split(' '), Names);
+            "State Effect Skill Attack Summon Item Active Passive Proc ManaGuard Box Lane Tower Camp Brush Wave Combo Element Desktop".Split(' '), Names);
         const string Layout = "anchor x y w h fontSize visible text textColor color image";
 
         internal static string Group(string section)

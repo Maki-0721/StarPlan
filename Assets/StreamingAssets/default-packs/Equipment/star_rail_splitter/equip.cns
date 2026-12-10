@@ -1,0 +1,14 @@
+[Stats]
+physicalAttack = 31
+attackSpeed = 0.10
+armorPen = 10
+armorPenPercent = 16
+
+[Info]
+icon = icon.png
+format = 1
+id = star_rail_splitter
+name = 裂轨长枪
+price = 805
+tier = complete
+recipe = star_edge_alloy, core_attack, core_attack_speed

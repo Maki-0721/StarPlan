@@ -35,12 +35,11 @@ trigger = time >= 0.23
 type = damage
 kind = physical
 scale = physicalAttack
-vfx = slash
+vfx = impact
 vfxColor = #B2C8FF
-vfxAngle = 92
-vfxRadius = 142
-vfxTime = 0.25
-vfxAttach = hand_l
+vfxRadius = 52
+vfxCount = 6
+vfxTime = 0.19
 
 [Skill Q]
 name = 壁星盾击

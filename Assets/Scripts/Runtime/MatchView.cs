@@ -26,10 +26,6 @@ namespace StarPlan
         static readonly Color Health = new Color32(61, 191, 126, 255);
         static readonly Color HealthLight = new Color32(159, 240, 196, 255);
         static readonly Color Mana = new Color32(111, 170, 254, 255);
-        const int FeedRows = 4;
-        const float FeedSeconds = 5f;
-        const float AnnouncementSeconds = 2.5f;
-        static readonly int DoubleKillTicks = Mathf.RoundToInt(5 / BattleSession.TickSeconds);
         static readonly string[] SkillSlots = { "Q", "W", "E", "R" };
         static readonly string[] Difficulties = { "简单", "普通", "困难" };
 
@@ -42,18 +38,13 @@ namespace StarPlan
             internal string Icon;
         }
 
-        sealed class KillNotice
-        {
-            internal BattleActor Killer, Victim;
-            internal float Expires;
-        }
-
         readonly Canvas canvas;
         readonly RectTransform root, draft, loading, hud, score, scoreRows, escape, confirmation, manaBar, feed;
         readonly RectTransform countdown, announcement, escapeMenu, settingsRoot;
         readonly StarSettingsView settingsView;
-        readonly Text loadText, allies, enemies, clock, identity, level, healthText, manaText, goldText, status;
-        readonly Text countdownText, announcementTitle, announcementDetail;
+        readonly Text loadText, allies, enemies, clock, identity, level, healthText, manaText, goldText, respawnCountdown;
+        readonly Text personalKills, personalDeaths, personalAssists;
+        readonly Text countdownText, announcementTitle, announcementDetail, shopShortcut, shopStatus;
         readonly MatchCountdownMotion countdownMotion;
         readonly Image loadFill, healthFill, shieldFill, manaFill;
         readonly RawImage minimap;
@@ -71,30 +62,26 @@ namespace StarPlan
         readonly Sprite healthGradient;
         readonly Shader minimapShader;
         Material minimapMaterial;
-        readonly List<KillNotice> notices = new List<KillNotice>(FeedRows);
-        readonly Queue<(string Title, string Detail, int Team)> announcements = new Queue<(string, string, int)>();
-        readonly Dictionary<BattleActor, (long Tick, int Count)> killStreaks = new Dictionary<BattleActor, (long, int)>();
         readonly Dictionary<string, Task<Texture2D>> textures = new Dictionary<string, Task<Texture2D>>(StringComparer.Ordinal);
         Camera mapCamera;
         RenderTexture mapTarget;
         MatchVisionPresentation fog;
         MatchSession match;
         float refreshTime;
-        float scoreTime;
-        float announcementUntil;
         int countdownValue = -1;
-        long lastEventTick = -1;
-        bool firstBlood, disposed;
+        (int Kills, int Deaths, int Assists) displayedPersonalScore = (-1, -1, -1);
+        bool disposed;
 
         internal RectTransform Marks { get; }
         internal RectTransform ShopRoot { get; }
+        internal Button ShopEntry { get; }
         internal bool EscapeOpen => escape.gameObject.activeSelf;
-        internal bool ScoreOpen => score.gameObject.activeSelf;
+        internal bool ScoreOpen => !IsResult && score.gameObject.activeSelf;
         internal bool IsDraft => draft.gameObject.activeSelf;
         internal bool IsResult { get; private set; }
 
         internal MatchView(Transform parent, Font font, Action closeMenu, Action surrender, Action<string> levelSkill,
-            HeroPortraits portraits, Action<DesktopSettings> saveSettings)
+            HeroPortraits portraits, Action<DesktopSettings> saveSettings, Action openShop)
         {
             this.font = StarTheme.BodyFont ?? font;
             this.portraits = portraits;
@@ -126,21 +113,50 @@ namespace StarPlan
             Marks = Rect(root, "Match readouts", 0, 0, 1, 1);
             hud = Rect(root, "Match HUD", 0, 0, 1, 1);
             stats = new MatchStatsPanel(hud, this.font);
+            var shopEntry = Fixed(hud, "Match shop entry", .018f, .716f, 212, 63, 106, -31.5f);
+            var shopEntryFill = StarTheme.PanelImage(shopEntry, StarTheme.SolidPanel, 12);
+            ShopEntry = UiSound.AddButton(shopEntry, shopEntryFill, openShop);
+            ShopEntry.navigation = new Navigation { mode = Navigation.Mode.None };
+            StarTheme.Image(Fixed(shopEntry, "Coin", .132f, .5f, 33, 33), "coin_star");
+            Label(shopEntry, "商店", 25, .255f, .43f, .68f, .96f, TextAnchor.MiddleLeft, Gold, title: true);
+            var shopKey = Rect(shopEntry, "Shop key", .73f, .55f, .945f, .88f);
+            StarTheme.PanelImage(shopKey, Background, 5);
+            shopShortcut = Label(shopKey, "", 15, .04f, 0, .96f, 1, TextAnchor.MiddleCenter, TitleColor);
+            shopShortcut.resizeTextForBestFit = true;
+            shopShortcut.resizeTextMinSize = 8;
+            shopShortcut.resizeTextMaxSize = 15;
+            shopStatus = Label(shopEntry, "", 17, .255f, .075f, .968f, .46f, TextAnchor.MiddleLeft, Muted);
+            BuildShopTarget(openShop);
             combatTooltip = CombatTooltip.Create(hud, this.font);
             var top = Fixed(hud, "Match score", .5f, 1, 298, 68, 0, -54);
-            StarTheme.PanelImage(top, radius: 34);
+            StarTheme.PanelImage(top, new Color32(17, 19, 52, 236), 34); // 近乎不透明，世界血条不再透上来
             allies = Label(top, "", 31, .02f, .18f, .38f, .88f, TextAnchor.MiddleCenter, Primary, title: true);
             enemies = Label(top, "", 31, .62f, .18f, .98f, .88f, TextAnchor.MiddleCenter, Enemy, title: true);
             StarTheme.Star(Fixed(top, "Score star", .5f, .68f, 32, 32));
             clock = Label(top, "", 17, .37f, .09f, .63f, .43f, TextAnchor.MiddleCenter, Muted);
+            var personalScore = Fixed(hud, "Personal KDA", 1, 1, 288, 58, -162, -47);
+            StarTheme.PanelImage(personalScore, StarTheme.SolidPanel, 13);
+            Rect(personalScore, "KDA divider", .332f, .17f, .335f, .83f, StarTheme.Border);
+            Rect(personalScore, "KDA divider", .665f, .17f, .668f, .83f, StarTheme.Border);
+            personalKills = PersonalCounter(personalScore, "Personal kills", "击杀", .02f, .32f, Primary);
+            personalDeaths = PersonalCounter(personalScore, "Personal deaths", "阵亡", .35f, .65f, Enemy);
+            personalAssists = PersonalCounter(personalScore, "Personal assists", "助攻", .68f, .98f, Gold);
             feed = Rect(hud, "Kill feed", 1, 1, 1, 1);
+            BuildKillFeed();
 
             announcement = Fixed(hud, "Match announcement", .5f, 1, 454, 90, 0, -148);
-            StarTheme.PanelImage(announcement, radius: 28);
+            StarTheme.PanelImage(announcement, new Color32(17, 19, 52, 236), 28);
             StarTheme.Star(Fixed(announcement, "Announcement star", .095f, .5f, 28, 28));
             StarTheme.Star(Fixed(announcement, "Announcement star", .905f, .5f, 28, 28));
             announcementTitle = Label(announcement, "", 35, .15f, .44f, .85f, .94f, TextAnchor.MiddleCenter, title: true);
             announcementDetail = Label(announcement, "", 17, .16f, .095f, .84f, .42f, TextAnchor.MiddleCenter, Muted);
+            announcementTitle.name = "Announcement title";
+            announcementDetail.name = "Announcement detail";
+            announcementDetail.resizeTextForBestFit = true;
+            announcementDetail.resizeTextMinSize = 12;
+            announcementDetail.resizeTextMaxSize = 17;
+            announcementDetail.verticalOverflow = VerticalWrapMode.Truncate;
+            announcementDetail.supportRichText = true; // 副标题里的英雄名按阵营上色
 
             countdown = Fixed(hud, "Match countdown", .5f, .5f, 460, 265);
             StarTheme.Image(Fixed(countdown, "Star light", .5f, .5f, 288, 288), "star_gold",
@@ -159,8 +175,9 @@ namespace StarPlan
 
             var deck = Box(hud, "Skills and equipment", .241f, .028f, .779f, .153f);
             auxiliarySkills = new SkillBadges(Fixed(deck, "Passive and basic attack", .214f, 1.28f, 0, 0), 41, false);
+            MakeSummonerHud(deck);
             var portraitPanel = Fixed(deck, "Player portrait", .011f, .84f, 110, 110);
-            portrait = new HeroPortraitBadge(portraitPanel, 40);
+            portrait = new HeroPortraitBadge(portraitPanel, 40, "Player HUD portrait art");
             var statusHit = Rect(portraitPanel, "查看属性", 0, 0, 1, 1, Color.clear);
             statusHit.GetComponent<Image>().raycastTarget = true;
             AttachButton(statusHit, ToggleStats);
@@ -169,6 +186,16 @@ namespace StarPlan
             badgeDisk.sprite = StarTheme.Disk;
             StarTheme.Image(Rect(badge, "Level star", 0, 0, 1, 1), "level_badge");
             level = Label(badge, "", 20, .16f, .16f, .84f, .87f, TextAnchor.MiddleCenter, title: true);
+            respawnCountdown = Label(portraitPanel, "", 38, .12f, .17f, .88f, .83f,
+                TextAnchor.MiddleCenter, TitleColor, title: true);
+            respawnCountdown.name = "HUD respawn countdown";
+            respawnCountdown.resizeTextForBestFit = true;
+            respawnCountdown.resizeTextMinSize = 25;
+            respawnCountdown.resizeTextMaxSize = 38;
+            respawnCountdown.enabled = false;
+            var respawnOutline = respawnCountdown.gameObject.AddComponent<Outline>();
+            respawnOutline.effectColor = Background;
+            respawnOutline.effectDistance = new Vector2(2, -2);
             identity = Label(deck, "", 24, .087f, .745f, .301f, .97f, TextAnchor.MiddleLeft, title: true);
             var healthBar = Rect(deck, "Health", .087f, .50f, .303f, .722f);
             healthFill = Bar(healthBar, Health, out shieldFill, out healthText, healthGradient);
@@ -176,7 +203,6 @@ namespace StarPlan
             manaFill = Bar(manaBar, Mana, out _, out manaText);
             StarTheme.Image(Fixed(deck, "Coin star", .018f, .15f, 25, 25), "coin_star");
             goldText = Label(deck, "", 19, .034f, .022f, .15f, .275f, TextAnchor.MiddleLeft, Gold);
-            status = Label(deck, "", 17, .158f, .022f, .305f, .275f, TextAnchor.MiddleRight, Muted);
 
             for (int i = 0; i < skills.Length; i++)
             {
@@ -196,6 +222,11 @@ namespace StarPlan
                 skills[i].Cost.name = "Mana cost " + key;
                 var upgrade = Fixed(deck, "Upgrade " + key, x, .923f, 28, 26);
                 upgrades[i] = PaintButton(upgrade, "+", () => levelSkill(key), Gold, Background, 18, 9);
+                combatTooltip.Bind(upgrade, () =>
+                {
+                    int now = match?.Player.Actor.SkillRank(key) ?? 0;
+                    return (now == 0 ? "学习 " : "升级 ") + key + " 技能到 " + (now + 1) + " 级　[Ctrl+" + DesktopOptions.Label(binding) + "]";
+                });
             }
             for (int i = 0; i < items.Length; i++)
             {
@@ -218,7 +249,11 @@ namespace StarPlan
                 items[i].Shortcut.resizeTextMaxSize = 14;
             }
 
-            var mapFrame = Fixed(hud, "Minimap", 1, 0, 292, 292, -163, 161);
+            var mapRegion = Rect(hud, "Minimap region", .018f, .729f, .177f, .979f);
+            var mapFrame = Rect(mapRegion, "Minimap", 0, 0, 1, 1);
+            var mapAspect = mapFrame.gameObject.AddComponent<AspectRatioFitter>();
+            mapAspect.aspectRatio = 1;
+            mapAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             var mapRect = Rect(mapFrame, "Minimap round mask", .075f, .075f, .925f, .925f);
             StarTheme.RoundMask(mapRect);
             minimap = Rect(mapRect, "Orthographic map portrait", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
@@ -231,7 +266,9 @@ namespace StarPlan
             StarTheme.Rotation(StarTheme.Image(Rect(mapFrame, "Minimap ring", 0, 0, 1, 1), "minimap_ring"), 105);
 
             score = Rect(root, "Scoreboard", 0, 0, 1, 1, Overlay);
-            scoreRows = Box(score, "Scoreboard table", .105f, .073f, .895f, .928f);
+            score.GetComponent<Image>().raycastTarget = true;
+            scoreRows = Box(score, "Scoreboard table", .044f, .145f, .956f, .963f);
+            scoreRows.parent.GetComponent<Image>().color = StarTheme.SolidPanel;
             ShopRoot = Rect(root, "Match shop root", 0, 0, 1, 1);
             escape = Rect(root, "Match menu", 0, 0, 1, 1, Overlay);
             escapeMenu = Box(escape, "Escape panel", .371f, .272f, .629f, .728f);
@@ -254,9 +291,11 @@ namespace StarPlan
         }
 
         internal void ShowDraft(MapPack map, MatchDraft picks, MatchDifficulty difficulty, IReadOnlyList<string> eligible,
-            Action<string> moveSeat, Action<MatchDifficulty> setDifficulty, Action enter, Action back, SkinPack playerSkin)
+            Action<string> moveSeat, Action<MatchDifficulty> setDifficulty, Action enter, Action back, SkinPack playerSkin,
+            Action<int, string> chooseSummoner)
         {
             SetScreen(draft);
+            CloseSummonerChoices();
             Clear(draft);
             StarTheme.PaintBackground(draft);
             Label(draft, "选择席位", 48, .086f, .865f, .48f, .96f, TextAnchor.MiddleLeft, title: true);
@@ -277,6 +316,7 @@ namespace StarPlan
             }
             Button(draft, "回大厅", .085f, .067f, .205f, .15f, back, Panel, TextColor);
             Button(draft, "进入", .77f, .067f, .915f, .15f, enter, Gold, Background, 30, "ui_confirm");
+            DrawSummonerChoices(chooseSummoner);
         }
 
         void DrawSeats(IReadOnlyList<MatchSeatPick> picks, float x, string team, Color color,
@@ -339,11 +379,7 @@ namespace StarPlan
             match = session;
             SetScreen(hud);
             Marks.gameObject.SetActive(true);
-            notices.Clear();
-            Clear(feed);
-            killStreaks.Clear();
-            lastEventTick = -1;
-            firstBlood = false;
+            Welcome();
             foreach (var item in skills.Concat(items))
             {
                 item.Icon = null;
@@ -399,82 +435,6 @@ namespace StarPlan
             Tick(true);
         }
 
-        internal void CollectEvents()
-        {
-            if (match == null || lastEventTick == match.Battle.Tick) return;
-            lastEventTick = match.Battle.Tick;
-            if (match.Battle.DeathEvents.Count == 0) return;
-            bool changed = false;
-            int heroDeaths = 0;
-            foreach (var death in match.Battle.DeathEvents)
-            {
-                var victim = death.Victim;
-                if (victim.Kind == BattleUnitKind.Tower)
-                {
-                    announcements.Enqueue(("摧毁防御塔", TeamName(victim.Team) + " · " + victim.Name, 1 - victim.Team));
-                    continue;
-                }
-                if (victim.Kind != BattleUnitKind.Hero) continue;
-                BattleActor killer = death.Killer;
-                while (killer?.Owner != null) killer = killer.Owner;
-                if (match.Roster.Any(player => player.Actor == victim))
-                {
-                    heroDeaths |= 1 << victim.Team;
-                    RecordHeroKill(death.Killer, victim.Team);
-                }
-                notices.Insert(0, new KillNotice
-                {
-                    Killer = killer,
-                    Victim = victim,
-                    Expires = Time.unscaledTime + FeedSeconds
-                });
-                if (notices.Count > FeedRows) notices.RemoveAt(FeedRows);
-                changed = true;
-            }
-            for (int team = 0; team < 2; team++)
-            {
-                if ((heroDeaths & (1 << team)) != 0 && !match.Roster.Any(player => player.Team == team && player.Actor.Alive))
-                    announcements.Enqueue(("团灭", TeamName(team) + "英雄全部阵亡", 1 - team));
-            }
-            if (changed) DrawFeed();
-            AdvanceAnnouncement();
-        }
-
-        void RecordHeroKill(BattleActor source, int victimTeam)
-        {
-            while (source != null && !match.Roster.Any(player => player.Actor == source)) source = source.Owner;
-            if (source == null || source.Team == victimTeam) return;
-            if (!firstBlood)
-            {
-                firstBlood = true;
-                announcements.Enqueue(("第一滴血", source.Name, source.Team));
-            }
-            int count = killStreaks.TryGetValue(source, out var streak) && lastEventTick - streak.Tick <= DoubleKillTicks
-                ? streak.Count + 1 : 1;
-            killStreaks[source] = (lastEventTick, count);
-            if (count == 2) announcements.Enqueue(("双杀", source.Name, source.Team));
-        }
-
-        string TeamName(int team) => team == match.Player.Team ? "我方" : "敌方";
-
-        void AdvanceAnnouncement()
-        {
-            float now = Time.unscaledTime;
-            if (now < announcementUntil) return;
-            if (announcements.Count == 0)
-            {
-                if (announcement.gameObject.activeSelf) announcement.gameObject.SetActive(false);
-                return;
-            }
-            var next = announcements.Dequeue();
-            announcementTitle.text = next.Title;
-            announcementDetail.text = next.Detail;
-            announcementDetail.color = next.Team == match.Player.Team ? Primary : Enemy;
-            announcement.gameObject.SetActive(true);
-            announcementUntil = now + AnnouncementSeconds;
-            StarAudio.PlayUi("announcement");
-        }
-
         internal void ShowCountdown(int value)
         {
             if (value == countdownValue) return;
@@ -493,30 +453,6 @@ namespace StarPlan
             countdown.gameObject.SetActive(false);
         }
 
-        void DrawFeed()
-        {
-            Clear(feed);
-            for (int i = 0; i < notices.Count; i++)
-            {
-                var notice = notices[i];
-                var capsule = Fixed(feed, "Kill notice", 1, 1, 338, 43, -187, -52 - 50 * i);
-                StarTheme.PanelImage(capsule, radius: 21);
-                StarTheme.Star(Fixed(capsule, "Kill star", .5f, .5f, 26, 26));
-                if (notice.Killer == null)
-                {
-                    Label(capsule, notice.Victim.Name, 19, .075f, 0, .426f, 1, TextAnchor.MiddleRight, NoticeColor(notice.Victim));
-                    Label(capsule, "阵亡", 19, .574f, 0, .925f, 1, TextAnchor.MiddleLeft, Muted);
-                }
-                else
-                {
-                    Label(capsule, notice.Killer.Name, 19, .075f, 0, .426f, 1, TextAnchor.MiddleRight, NoticeColor(notice.Killer));
-                    Label(capsule, notice.Victim.Name, 19, .574f, 0, .925f, 1, TextAnchor.MiddleLeft, NoticeColor(notice.Victim));
-                }
-            }
-        }
-
-        Color NoticeColor(BattleActor actor) => actor.Team < 0 ? Muted : actor.Team == match.Player.Team ? Primary : Enemy;
-
         internal void ToggleStats()
         {
             if (match != null && !IsResult) stats.Toggle(match.Player.Actor);
@@ -528,7 +464,8 @@ namespace StarPlan
         internal void Tick(bool immediate = false)
         {
             if (match == null) return;
-            AdvanceAnnouncement();
+            RefreshDeathRecap();
+            RefreshCallouts();
             if (!immediate && Time.unscaledTime < refreshTime) return;
             refreshTime = Time.unscaledTime + .1f;
             var player = match.Player;
@@ -537,6 +474,7 @@ namespace StarPlan
             allies.text = match.Kills(player.Team).ToString();
             enemies.text = match.Kills(1 - player.Team).ToString();
             clock.text = MatchTime(match.TimeSeconds);
+            RefreshPersonalScore(player);
             identity.text = player.Hero.Name;
             level.text = player.Level.ToString();
             float maximumMana = actor.Stat("maxMana");
@@ -551,7 +489,17 @@ namespace StarPlan
             manaText.text = maximumMana > 0 ? $"{actor.Mana:0} / {maximumMana:0}" : "";
             if (maximumMana > 0) SetFill(manaFill, actor.Mana / maximumMana);
             goldText.text = player.Inventory.Gold.ToString();
-            status.text = actor.Alive ? "" : $"复活 {player.RespawnSeconds:0.0} 秒";
+            bool canShop = match.CanShop(player);
+            shopShortcut.text = DesktopOptions.Label(GameplayBinding.Shop);
+            shopStatus.text = goldText.text + (canShop ? " 金币 · 可购买" : " 金币 · 仅浏览");
+            shopStatus.color = canShop ? Gold : Muted;
+            RefreshShopTarget(player.Inventory);
+            portrait.SetFallen(actor.Alive ? null : FallenPortraitMaterial());
+            respawnCountdown.enabled = !actor.Alive;
+            if (!actor.Alive)
+                respawnCountdown.text = player.RespawnSeconds > 0 && !float.IsInfinity(player.RespawnSeconds)
+                    ? $"{Mathf.CeilToInt(player.RespawnSeconds)}秒" : "阵亡";
+            RefreshSummonerHud(actor);
             for (int i = 0; i < skills.Length; i++)
             {
                 string key = SkillSlots[i];
@@ -562,28 +510,24 @@ namespace StarPlan
                 skills[i].Cost.text = cost > 0 ? cost.ToString("0.##", CultureInfo.InvariantCulture) : "";
                 string shortcut = DesktopOptions.Label(GameplayBindings.Skill(i));
                 skills[i].Shortcut.text = shortcut;
-                DrawSlot(skills[i], shortcut, skill?.IconPath, actor.Cooldown(key), skill?.CooldownAt(rank) ?? 0,
-                    skill != null && actor.Alive);
-                upgrades[i].gameObject.SetActive(skill != null && player.SkillPoints > 0);
+                // 没学的技能（0 级）变灰；「+」只在这一级真能加时出现（等级要求见 MatchSession.RequiredLevel）。
+                DrawSlot(skills[i], shortcut, skill?.IconPath, actor.Cooldown(key), actor.SkillCooldown(skill?.CooldownAt(rank) ?? 0),
+                    skill != null && actor.Alive && rank > 0);
+                upgrades[i].gameObject.SetActive(match.CanLevelSkill(player, key));
             }
             auxiliarySkills.Refresh(actor);
             for (int i = 0; i < items.Length; i++)
             {
                 var item = player.Inventory.Slots[i]?.Item;
                 float cooldown = actor.ItemCooldown(i + 1);
-                DrawSlot(items[i], item == null ? "" : ShortName(item.Name), item?.Active?.IconPath, cooldown,
-                    item?.Active?.CooldownAt(1) ?? 0, item != null);
+                DrawSlot(items[i], item == null ? "" : ShortName(item.Name), item?.Active?.IconPath ?? item?.IconPath,
+                    cooldown, item?.Active?.CooldownAt(1) ?? 0, item != null);
                 items[i].Shortcut.enabled = true;
                 items[i].Shortcut.text = DesktopOptions.Label(GameplayBindings.Item(i));
             }
-            if (notices.RemoveAll(notice => Time.unscaledTime >= notice.Expires) > 0) DrawFeed();
             markers.SetVerticesDirty();
             if (mapCamera && mapTarget && !mapTarget.IsCreated()) mapCamera.Render();
-            if (ScoreOpen && Time.unscaledTime >= scoreTime)
-            {
-                scoreTime = Time.unscaledTime + .5f;
-                DrawScore(scoreRows, match, false);
-            }
+            RefreshLiveScoreboard();
         }
 
         static string ShortName(string name)
@@ -608,19 +552,10 @@ namespace StarPlan
             slot.Shade.enabled = remaining > 0;
             slot.Shade.fillAmount = Mathf.Clamp01(remaining / Mathf.Max(.001f, period));
             if (slot.Glow) slot.Glow.enabled = available && remaining <= 0;
+            // 没学的技能、阵亡时图标压暗。
+            slot.Art.color = available ? Color.white : new Color(.34f, .36f, .42f, 1);
             if (slot.Empty) slot.Empty.enabled = !available;
             if (slot.Empty) slot.Frame.color = available ? Color.white : new Color(1, 1, 1, .26f);
-        }
-
-        internal void ShowScore(bool show)
-        {
-            if (score.gameObject.activeSelf == show) return;
-            UiSound.SetPanel(score, show);
-            if (show && match != null)
-            {
-                DrawScore(scoreRows, match, false);
-                scoreTime = Time.unscaledTime + .5f;
-            }
         }
 
         internal void OpenMenu()
@@ -657,61 +592,6 @@ namespace StarPlan
 
         void OpenConfirmation() => UiSound.SetPanel(confirmation, true);
 
-        internal void ShowResult(MatchSession session, Action back)
-        {
-            match = null;
-            ReleaseMap();
-            SetScreen(draft);
-            IsResult = true;
-            Clear(draft);
-            StarTheme.PaintBackground(draft);
-            var panel = Box(draft, "Final results", .106f, .151f, .894f, .957f);
-            DrawScore(panel, session, true);
-            Button(draft, "回大厅", .422f, .04f, .578f, .126f, back, Gold, Background, 28);
-        }
-
-        void DrawScore(RectTransform panel, MatchSession session, bool final)
-        {
-            Clear(panel);
-            StarTheme.Corners(panel);
-            string heading = !final ? "计分板" : session.Result == BattleResult.Draw ? "平局" :
-                session.WinningTeam == session.Player.Team ? "胜利" : "失败";
-            Label(panel, heading, 39, .024f, .9f, .45f, .988f, TextAnchor.MiddleLeft,
-                final && session.Result != BattleResult.Draw && session.WinningTeam != session.Player.Team ? Enemy : TitleColor, title: true);
-            Label(panel, session.Map.Name + "  ·  " + MatchTime(session.TimeSeconds), 21,
-                .48f, .9f, .977f, .988f, TextAnchor.MiddleRight, Muted);
-            DrawScoreTeam(panel, session, session.Player.Team, .481f, .885f, "我方", Primary);
-            DrawScoreTeam(panel, session, 1 - session.Player.Team, .028f, .465f, "敌方", Enemy);
-        }
-
-        void DrawScoreTeam(RectTransform parent, MatchSession session, int team, float bottom, float top,
-            string name, Color color)
-        {
-            var box = Rect(parent, name, .025f, bottom, .975f, top);
-            Label(box, name + "  " + session.Kills(team), 24, 0, .86f, .19f, 1, TextAnchor.MiddleLeft, color, title: true);
-            Label(box, "等级", 16, .204f, .86f, .278f, 1, TextAnchor.MiddleCenter, Muted);
-            Label(box, "K/D/A", 16, .282f, .86f, .389f, 1, TextAnchor.MiddleCenter, Muted);
-            Label(box, "装备", 16, .409f, .86f, .74f, 1, TextAnchor.MiddleLeft, Muted);
-            Label(box, "金币", 16, .76f, .86f, .873f, 1, TextAnchor.MiddleCenter, Muted);
-            Label(box, "输出", 16, .879f, .86f, .999f, 1, TextAnchor.MiddleCenter, Muted);
-            var roster = session.Roster.Where(p => p.Team == team).ToArray();
-            float row = .846f / Mathf.Max(1, roster.Length);
-            for (int i = 0; i < roster.Length; i++)
-            {
-                var p = roster[i];
-                float y = .852f - i * row;
-                var item = Rect(box, p.Hero.Name, 0, y - row * .91f, 1, y);
-                StarTheme.PanelImage(item, p == session.Player ? new Color32(67, 68, 105, 201) : Edge, 6);
-                Label(item, p.Hero.Name, 19, .008f, 0, .197f, 1, TextAnchor.MiddleLeft);
-                Label(item, p.Level.ToString(), 18, .204f, 0, .278f, 1, TextAnchor.MiddleCenter);
-                Label(item, $"{p.Kills}/{p.Deaths}/{p.Assists}", 18, .282f, 0, .389f, 1, TextAnchor.MiddleCenter);
-                string equipment = string.Join("  /  ", p.Inventory.Slots.Where(slot => slot != null).Select(slot => slot.Item.Name));
-                Label(item, equipment.Length == 0 ? "–" : equipment, 16, .409f, 0, .745f, 1, TextAnchor.MiddleLeft, Muted);
-                Label(item, $"{p.GoldEarned:0}", 18, .76f, 0, .873f, 1, TextAnchor.MiddleCenter, Gold);
-                Label(item, $"{p.DamageDealt:0}", 18, .879f, 0, .999f, 1, TextAnchor.MiddleCenter);
-            }
-        }
-
         static string MatchTime(float seconds) => $"{(int)seconds / 60:00}:{(int)seconds % 60:00}";
 
         void SetScreen(RectTransform screen)
@@ -735,6 +615,8 @@ namespace StarPlan
             root.gameObject.SetActive(false);
             IsResult = false;
             match = null;
+            scoreReturn = null;
+            ResetScoreboard();
             portrait.Clear();
         }
 
@@ -743,9 +625,7 @@ namespace StarPlan
             HideCountdown();
             stats.Hide();
             combatTooltip.Hide();
-            announcements.Clear();
-            announcementUntil = 0;
-            announcement.gameObject.SetActive(false);
+            ResetAnnouncements();
         }
 
         void ReleaseMap()
@@ -908,6 +788,29 @@ namespace StarPlan
         static Button AttachButton(RectTransform box, Action click, string sound = "ui_click") =>
             UiSound.AddButton(box, box.GetComponent<Image>(), click, sound);
 
+        Text PersonalCounter(RectTransform parent, string name, string caption, float left, float right, Color accent)
+        {
+            Label(parent, caption, 15, left, .59f, right, .94f, TextAnchor.MiddleCenter, accent);
+            var counter = Label(parent, "0", 26, left, .045f, right, .59f, TextAnchor.MiddleCenter);
+            counter.name = name;
+            counter.fontStyle = FontStyle.Bold;
+            counter.resizeTextForBestFit = true;
+            counter.resizeTextMinSize = 16;
+            counter.resizeTextMaxSize = 26;
+            counter.verticalOverflow = VerticalWrapMode.Truncate;
+            return counter;
+        }
+
+        void RefreshPersonalScore(MatchPlayer player)
+        {
+            var current = (player.Kills, player.Deaths, player.Assists);
+            if (current == displayedPersonalScore) return;
+            displayedPersonalScore = current;
+            personalKills.text = current.Kills.ToString(CultureInfo.InvariantCulture);
+            personalDeaths.text = current.Deaths.ToString(CultureInfo.InvariantCulture);
+            personalAssists.text = current.Assists.ToString(CultureInfo.InvariantCulture);
+        }
+
         Text Label(RectTransform parent, string text, int size, float x1, float y1, float x2, float y2,
             TextAnchor anchor, Color? color = null, bool title = false)
         {
@@ -980,6 +883,7 @@ namespace StarPlan
             ReleaseMap();
             foreach (var task in textures.Values)
                 if (task.Status == TaskStatus.RanToCompletion && task.Result) Object.Destroy(task.Result);
+            if (fallenPortrait) Object.Destroy(fallenPortrait);
             Object.Destroy(healthGradient.texture);
             Object.Destroy(healthGradient);
         }
@@ -1143,6 +1047,7 @@ namespace StarPlan
             {
                 if (!projection.Contains(actor.Position)) continue;
                 bool square = actor.IsStructure;
+                bool ward = actor.Kind == BattleUnitKind.Ward;
                 bool remembered = false;
                 bool visible = square ? session.PresentStructure(team, actor, out remembered) : session.IsVisible(team, actor);
                 if (!visible) continue;
@@ -1151,8 +1056,8 @@ namespace StarPlan
                 Color32 color = actor.Kind == BattleUnitKind.Monster ? StarTheme.Gold :
                     actor.Team == team ? StarTheme.Blue : StarTheme.Red;
                 if (remembered) color = Color.Lerp(color, StarTheme.Muted, .65f) * new Color(1, 1, 1, .65f);
-                float radius = actor.Kind == BattleUnitKind.Hero || square ? 4.5f : 2.65f;
-                int sides = square ? 4 : 10;
+                float radius = actor.Kind == BattleUnitKind.Hero || square ? 4.5f : ward ? 3.8f : 2.65f;
+                int sides = square || ward ? 4 : 10;
                 int first = mesh.currentVertCount;
                 mesh.AddVert(point, color, Vector2.zero);
                 for (int i = 0; i < sides; i++)

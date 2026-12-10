@@ -1,0 +1,46 @@
+; 方块占位人物「召唤」：一个普攻，以及召唤会自动索敌攻击的小方块。
+; format 从同包 hero.cns 继承；长度 100 = 1 米，时间为秒。
+
+[Attack basic]
+cooldown = 1
+aim = unit
+range = 550
+state = basic.cast
+
+[State basic.cast]
+time = 0.25
+anim = attack
+
+[Effect basic.cast.damage]
+trigger = time >= 0.2
+type = damage
+amount = 0
+scale = physicalAttack
+multiplier = 1
+kind = physical
+target = enemy
+unitType = hero, minion, monster, summon, structure
+
+[Skill Q]
+cooldown = 8, 7.5, 7, 6.5, 6
+aim = none
+state = Q.cast
+
+[State Q.cast]
+time = 0.25
+anim = skill1
+
+[Effect Q.cast.summon]
+trigger = time >= 0.2
+type = summon
+unit = cube_minion
+count = 1
+position = front
+time = 10
+
+[Summon cube_minion]
+model = cube
+maxHealth = 400
+physicalAttack = 30
+moveSpeed = 360
+ai = attackNearest

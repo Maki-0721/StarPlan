@@ -73,7 +73,7 @@ namespace StarPlan
                 var skill = actor.Skill(key);
                 float cost = skill?.CostAt(rank) ?? 0;
                 Place(skills[i], skill?.IconPath, cost > 0 ? cost.ToString("0.##", CultureInfo.InvariantCulture) : "",
-                    actor.Cooldown(key), skill?.CooldownAt(rank) ?? 0);
+                    actor.Cooldown(key), actor.SkillCooldown(skill?.CooldownAt(rank) ?? 0));
             }
 
             void Place(Badge badge, string path, string caption, float remaining = 0, float period = 0)

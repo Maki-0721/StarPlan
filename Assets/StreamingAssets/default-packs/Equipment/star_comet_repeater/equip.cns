@@ -1,0 +1,21 @@
+[Stats]
+physicalAttack = 13
+attackSpeed = 0.30
+magicAttack = 14
+
+[Info]
+icon = icon.png
+format = 1
+id = star_comet_repeater
+name = 引彗连弩
+price = 805
+tier = complete
+recipe = star_prism_quiver, core_attack_speed, core_magic_power
+desc = 星弦：普攻命中战斗单位时附加 10 + 16% 法强的法术伤害。每 0.65 秒最多触发一次。同名被动不叠加。
+
+[Proc]
+kind = onAttack
+damage = magic
+amount = 10 + 0.16 * self.magicAttack
+cooldown = 0.65
+group = cometRepeater

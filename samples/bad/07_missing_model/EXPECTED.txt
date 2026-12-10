@@ -1,0 +1,1 @@
+主程序应报 hero.cns 引用的模型路径 models/no_such_model.glb 不存在，并保证读取过程不崩溃。

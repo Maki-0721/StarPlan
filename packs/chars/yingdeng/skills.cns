@@ -36,14 +36,20 @@ onHit = Basic.hit, Basic.refill, Basic.spend, Basic.rest
 vfx = projectile
 vfxColor = #F7D98E
 vfxWidth = 32
-vfxTrailLength = 146
+vfxTrailLength = 104
 vfxCount = 6
-vfxAttach = hand_r
+vfxAttach = weapon
 
 [Effect Basic.hit]
 type = damage
 kind = physical
 scale = physicalAttack
+vfx = impact
+vfxColor = #F7D98E
+vfxRadius = 40
+vfxCount = 5
+vfxTime = 0.18
+vfxOpacity = 0.72
 
 [Effect Basic.refill]
 trigger = onHit && glimmer > 0

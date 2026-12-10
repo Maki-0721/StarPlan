@@ -32,7 +32,7 @@ namespace StarPlan
         SkinPack skin;
         HeroPortraits poster;
         float angle, previewYaw;
-        bool dragging, disposed, embedded, menuSplash;
+        bool dragging, disposed, embedded, showModel;
         int selectionVersion;
 
         internal RectTransform Root { get; }
@@ -86,21 +86,17 @@ namespace StarPlan
             SyncVisibility();
         }
 
-        internal void MenuSplash(bool show)
-        {
-            menuSplash = show;
-            SyncVisibility();
-        }
+        void SyncVisibility() => Root.gameObject.SetActive(hero != null);
 
-        void SyncVisibility() => Root.gameObject.SetActive(hero != null && !menuSplash);
-
-        internal void Set(HeroPack nextHero, SkinPack nextSkin = null, HeroPortraits posterLibrary = null)
+        internal void Set(HeroPack nextHero, SkinPack nextSkin = null, HeroPortraits posterLibrary = null,
+            bool showModel = false)
         {
             if (disposed || ReferenceEquals(hero, nextHero) && ReferenceEquals(skin, nextSkin) &&
-                ReferenceEquals(poster, posterLibrary)) return;
+                ReferenceEquals(poster, posterLibrary) && this.showModel == showModel) return;
             hero = nextHero;
             skin = nextHero == null ? null : nextSkin;
             poster = posterLibrary;
+            this.showModel = showModel;
             int version = ++selectionVersion;
             ReleaseArt();
             angle = 0;
@@ -109,20 +105,21 @@ namespace StarPlan
             SyncVisibility();
             if (hero != null)
             {
-                initial.text = string.IsNullOrEmpty(hero.Name) ? "?" : StringInfo.GetNextTextElement(hero.Name);
+                string name = skin?.Name ?? hero.Name;
+                initial.text = string.IsNullOrEmpty(name) ? "?" : StringInfo.GetNextTextElement(name);
                 initial.enabled = true;
-                fill.sprite = StarTheme.Planet(hero.Id);
+                fill.sprite = StarTheme.Planet(skin?.Id ?? hero.Id);
                 fill.color = Color.white;
-                if (poster != null) poster.Apply(portrait, null, initial, hero, skin, () => IsCurrent(version));
-                else
-                {
-                    _ = LoadPortrait(hero, skin, version);
-                    if (skin?.Cube != true && (skin?.ModelPath ?? hero.ModelPath) != null)
-                        _ = LoadModel(hero, skin, version);
-                }
+                if (!showModel && poster != null)
+                    poster.Apply(portrait, null, initial, hero, skin, () => IsCurrent(version));
+                else _ = LoadPortrait(hero, skin, version);
+                if (showModel && HasModel(hero, skin)) _ = LoadModel(hero, skin, version);
             }
             CharacterChanged?.Invoke();
         }
+
+        internal static bool HasModel(HeroPack hero, SkinPack skin) =>
+            hero != null && skin?.Cube != true && (skin?.ModelPath ?? hero.ModelPath) != null;
 
         async Task LoadPortrait(HeroPack selected, SkinPack variation, int version)
         {

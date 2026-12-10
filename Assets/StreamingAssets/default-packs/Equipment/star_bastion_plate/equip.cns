@@ -1,0 +1,12 @@
+[Stats]
+armor = 18
+maxHealth = 130
+
+[Info]
+icon = icon.png
+format = 1
+id = star_bastion_plate
+name = 陨铁护板
+price = 380
+tier = component
+recipe = core_armor, core_health

@@ -15,7 +15,7 @@ namespace StarPlan
             new ShopCategory("maxMana", "法力"), new ShopCategory("manaRegen", "回蓝"),
             new ShopCategory("healthRegen", "生命回复"), new ShopCategory("criticalChance", "暴击率"),
             new ShopCategory("criticalDamage", "暴击伤害"), new ShopCategory("cooldownReduction", "冷却缩减"),
-            new ShopCategory("lifeSteal", "吸血"), new ShopCategory("armorPen", "固定护甲穿透"),
+            new ShopCategory("lifeSteal", "生命偷取"), new ShopCategory("spellVamp", "法术吸血"), new ShopCategory("armorPen", "固定护甲穿透"),
             new ShopCategory("armorPenPercent", "百分比护甲穿透"), new ShopCategory("magicPen", "固定法术穿透"),
             new ShopCategory("magicPenPercent", "百分比法术穿透"), new ShopCategory("physicalPenetration", "物理穿透"),
             new ShopCategory("magicPenetration", "法术穿透"), new ShopCategory("damageTaken", "受到伤害"),
@@ -37,6 +37,10 @@ namespace StarPlan
 
         public static string StatName(string key) =>
             Categories.FirstOrDefault(category => Names.Equals(category.Key, key))?.Name ?? key;
+
+        public static bool IsPercentStat(string key) => key?.ToLowerInvariant() is
+            "criticalchance" or "criticaldamage" or "cooldownreduction" or "lifesteal" or "spellvamp" or
+            "armorpenpercent" or "magicpenpercent";
 
         public IReadOnlyList<ShopItem> VisibleFor(string heroId) =>
             Array.AsReadOnly(items.Where(item => item.VisibleTo(heroId)).ToArray());
@@ -120,6 +124,8 @@ namespace StarPlan
                     Node current = active[active.Count - 1];
                     if (current.Next == current.Ingredients.Count)
                     {
+                        current.Tier = current.Item.DeclaredTier ?? (current.Ingredients.Count == 0 ? ShopTier.Basic :
+                            current.Ingredients.Any(ingredient => ingredient.Tier != ShopTier.Basic) ? ShopTier.Complete : ShopTier.Component);
                         current.Completed = true;
                         current.StackIndex = -1;
                         active.RemoveAt(active.Count - 1);
@@ -153,7 +159,8 @@ namespace StarPlan
 
             failures = rejected;
             return new ShopCatalog(Array.AsReadOnly(ordered.Where(node => !node.Invalid)
-                .Select(node => node.Item.WithRecipe(Array.AsReadOnly(node.Ingredients.Select(ingredient => ingredient.Item.Key).ToArray())))
+                .Select(node => node.Item.WithRecipe(
+                    Array.AsReadOnly(node.Ingredients.Select(ingredient => ingredient.Item.Key).ToArray()), node.Tier))
                 .ToArray()));
 
             void Begin(Node value)
@@ -186,6 +193,7 @@ namespace StarPlan
         sealed class Node
         {
             internal readonly ShopItem Item;
+            internal ShopTier Tier;
             internal readonly List<Node> Ingredients = new List<Node>();
             internal readonly List<Node> Users = new List<Node>();
             internal int Next;

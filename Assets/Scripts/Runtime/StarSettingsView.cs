@@ -94,7 +94,8 @@ namespace StarPlan
 
             MakeBindingColumn("技能", 0, 6, .049f, .335f);
             MakeBindingColumn("装备", 6, 6, .357f, .643f);
-            MakeBindingColumn("对局操作", 12, 5, .665f, .951f);
+            int operations = (int)GameplayBinding.Shop;
+            MakeBindingColumn("对局操作", operations, GameplayBindings.Count - operations, .665f, .951f);
             var casting = Panel(bindingPage, "Casting settings", .049f, .733f, .951f, .851f);
             Caption(casting, "Smart cast title", "智能施法", 22, .027f, 0, .154f, 1, StarTheme.Title);
             smartCastModes = Segments(casting, new[] { "开", "关" }, .154f, .22f, .341f, .78f,
@@ -163,13 +164,14 @@ namespace StarPlan
         {
             var column = Panel(bindingPage, heading, left, .165f, right, .714f);
             Caption(column, "Group title", heading, 29, .085f, .032f, .93f, .166f, StarTheme.Title, heading: true);
+            float rowStep = Mathf.Min(.132f, .792f / count);
             for (int i = 0; i < count; i++)
             {
                 int action = first + i;
                 string name = GameplayBindings.ActionName(action);
-                float top = .188f + i * .132f;
-                Caption(column, name + " label", name, 21, .085f, top, .584f, top + .103f, StarTheme.Ink);
-                bindingButtons[action] = Button(column, name, "", .586f, top, .914f, top + .111f,
+                float top = .188f + i * rowStep;
+                Caption(column, name + " label", name, 21, .085f, top, .584f, top + rowStep - .029f, StarTheme.Ink);
+                bindingButtons[action] = Button(column, name, "", .586f, top, .914f, top + rowStep - .021f,
                     () => CaptureBinding(action));
                 bindingLabels[action] = bindingButtons[action].GetComponentInChildren<Text>();
                 bindingLabels[action].resizeTextForBestFit = true;

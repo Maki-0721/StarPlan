@@ -40,9 +40,16 @@ namespace StarPlan
             {
                 case BattleEffectType.Damage:
                     if (!HitIsValid(work)) return;
+                    if (work.Run.WardAttack)
+                    {
+                        if (target == work.Run.Target && HitWard(source, target, work.Run) && work.Visual != null)
+                            EmitEffectCue(work, false, null, false);
+                        return;
+                    }
                     ConfirmHit(work);
                     float raw = Checked(work, (work.Value("amount") + work.Value("scale")) * work.Value("multiplier", 1));
-                    AddPacket(source, target, work.Run, raw, effect.Text("kind", "physical"), false, effect);
+                    AddPacket(source, target, work.Run, raw, effect.Text("kind", "physical"), false, effect,
+                        basic: work.Run.ActionSlot == BattleActor.AttackSlot);
                     soundHere = false;
                     break;
                 case BattleEffectType.Heal:
@@ -107,7 +114,16 @@ namespace StarPlan
                 case BattleEffectType.Cooldown:
                     string slot = effect.Text("slot");
                     if (BattleActor.Names.Equals(slot, "attack")) slot = BattleActor.AttackSlot;
-                    SetCooldown(target, slot, work.Value("set", target.Cooldown(slot)) + work.Value("add"));
+                    if (work.Values.ContainsKey("set")) SetCooldown(target, slot, work.Value("set") + work.Value("add"));
+                    else
+                    {
+                        target.Cooldowns.TryGetValue(slot, out long expires);
+                        double delta = Math.Ceiling(work.Value("add") * 30.0 - .00001);
+                        long start = Math.Max(Tick, expires);
+                        if (delta >= long.MaxValue - start) target.Cooldowns[slot] = long.MaxValue;
+                        else if (delta <= Tick - start) target.Cooldowns[slot] = Tick;
+                        else target.Cooldowns[slot] = start + (long)delta;
+                    }
                     break;
                 case BattleEffectType.Play:
                     if (effect.Sound != null && work.Run.Skill != null && work.Run.Skill == source.Attack &&
@@ -139,9 +155,10 @@ namespace StarPlan
         }
 
         void AddPacket(BattleActor source, BattleActor target, BattleRun run, float amount, string kind,
-            bool instant, BattleEffect effect = null)
+            bool instant, BattleEffect effect = null, bool basic = false, ShopItem equipment = null)
         {
-            if (amount > 0 || instant) packets.Add(new Packet(source, target, run, amount, kind, instant, effect));
+            if (target?.Kind != BattleUnitKind.Ward && (amount > 0 || instant))
+                packets.Add(new Packet(source, target, run, amount, kind, instant, effect, basic, equipment));
         }
 
         bool Damageable(BattleActor actor) => Frame(actor)?.Health > 0;
@@ -169,6 +186,11 @@ namespace StarPlan
                 var target = group.Key;
                 var frame = Frame(target);
                 if (frame == null || frame.Health <= 0) continue;
+                if (target.Kind == BattleUnitKind.Ward)
+                {
+                    ResolveWardHealth(target, frame, group.Count());
+                    continue;
+                }
 
                 var instant = group.FirstOrDefault(packet => packet.Instant && !target.IsStructure && !frame.Immune.Contains("instantKill"));
                 double healed = group.Where(packet => packet.Kind == "heal").Sum(packet => (double)packet.Amount);
@@ -179,17 +201,22 @@ namespace StarPlan
                 foreach (var packet in group)
                 {
                     if (packet.Instant || packet.Kind == "heal") continue;
-                    float mitigated = Mitigate(packet, frame);
+                    bool critical = IsCritical(packet);
+                    float mitigated = Mitigate(packet, frame, critical);
                     float damage = Absorb(target, mitigated);
-                    float actual = (float)Math.Min(damage, Math.Max(0, current - floor));
+                    damage = ManaAbsorb(target, frame, damage);
+                    double actual = Math.Min(damage, Math.Max(0, current - floor));
                     current -= actual;
                     if (actual > 0 || damage < mitigated)
                         EmitPacketSound(packet, frame.Position, HitSound(packet.Kind));
+                    if (current > 0 && (actual > 0 || mitigated > damage)) QueueGearHit(packet, frame, (float)actual);
                     if (actual <= 0) continue;
                     dealt += actual;
-                    healthFeedback.Add(new BattleHealthFeedback(packet.Source, target, DamageKind(packet.Kind), actual, frame.Position));
+                    healthFeedback.Add(new BattleHealthFeedback(packet.Source, target, DamageKind(packet.Kind), (float)actual,
+                        frame.Position, packet.Run, critical, packet.Equipment));
+                    QueueGearRecovery(packet, (float)actual);
                     nextSignals.Add(new Signal(BattleTriggerKind.OnDamage, packet.Source, target, packet.Run,
-                        frame.Position, actual, packet.Effect?.References("onDamage")));
+                        frame.Position, (float)actual, packet.Effect?.References("onDamage")));
                     if (current <= 0 && lethal == null) lethal = packet;
                 }
 
@@ -210,7 +237,7 @@ namespace StarPlan
                 if (instant != null)
                 {
                     if (finalHealth > 0)
-                        healthFeedback.Add(new BattleHealthFeedback(instant.Source, target, BattleFeedbackKind.True, finalHealth, frame.Position));
+                        healthFeedback.Add(new BattleHealthFeedback(instant.Source, target, BattleFeedbackKind.True, finalHealth, frame.Position, instant.Run));
                     EmitPacketSound(instant, frame.Position, "hit_physical");
                 }
                 target.Health = instant != null ? 0 : finalHealth;
@@ -238,12 +265,13 @@ namespace StarPlan
             return BattleActor.Names.Equals(kind, "magic") ? BattleFeedbackKind.Magic : BattleFeedbackKind.Physical;
         }
 
-        float Mitigate(Packet packet, BattleFrame target)
+        float Mitigate(Packet packet, BattleFrame target, bool critical)
         {
             var source = Frame(packet.Source);
             float amount = packet.Amount * (source?.Stat("outgoingDamage") ?? 1);
             bool trueDamage = BattleActor.Names.Equals(packet.Kind, "true");
             bool magic = BattleActor.Names.Equals(packet.Kind, "magic");
+            if (critical) amount *= Mathf.Clamp(source.Stat("criticalDamage"), 100, 400) / 100;
             if (!trueDamage)
             {
                 float resist = target.Stat(magic ? "magicResist" : "armor");
@@ -401,6 +429,7 @@ namespace StarPlan
                 if (receiver.Stance != null && receiver.Stance.State != definition) FinishState(receiver.Stance);
                 receiver.Stance = Run(receiver, definition, work.Run.Skill, work.EventTarget, work.Point,
                     work.Run.Direction, work.Run.Rank, true, work.Run.Gear, work.Run.GearPassive, work.Run.Definitions);
+                receiver.Stance.ActionSlot = work.Run.ActionSlot;
                 Play(receiver, work.EventTarget, receiver.Position, definition.Anim, null, null);
                 return;
             }
@@ -423,6 +452,7 @@ namespace StarPlan
 
             var next = Run(receiver, definition, work.Run.Skill, work.EventTarget, work.Point,
                 work.Run.Direction, work.Run.Rank, false, work.Run.Gear, work.Run.GearPassive, work.Run.Definitions);
+            next.ActionSlot = work.Run.ActionSlot;
             next.Ends = Expiry(time);
             if (timedIndex >= 0) receiver.TimedRuns[timedIndex] = next;
             else receiver.TimedRuns.Add(next);
@@ -466,7 +496,8 @@ namespace StarPlan
             float range = Mathf.Max(0, work.Value("range", work.Run.Skill?.Range ?? 0));
             if (speed <= 0 || range <= 0) return;
             Vector2 origin = Frame(source).Position;
-            var homing = effect.Flag("homing") ? work.EventTarget ?? work.Target : null;
+            bool ward = work.Run.WardAttack;
+            var homing = ward ? work.Run.Target : effect.Flag("homing") ? work.EventTarget ?? work.Target : null;
             Vector2 direction = homing != null && Frame(homing) != null
                 ? Facing(Frame(homing).Position - origin, work.Run.Direction)
                 : work.Run.Direction;
@@ -475,9 +506,9 @@ namespace StarPlan
             {
                 Id = ++nextId, Owner = source, Position = origin, Direction = direction,
                 Width = Mathf.Max(0, work.Value("width", work.Run.Skill?.Width ?? 0)),
-                Run = work.Run, Target = effect.Target ?? work.Run.Skill?.Target ?? BattleTarget.Enemy,
-                UnitTypes = effect.UnitTypes ?? work.Run.Skill?.UnitTypes ?? BattleUnitType.Combatants,
-                Speed = speed, Remaining = range, Pierce = effect.Flag("pierce"),
+                Run = work.Run, Target = ward ? BattleTarget.Enemy : effect.Target ?? work.Run.Skill?.Target ?? BattleTarget.Enemy,
+                UnitTypes = ward ? BattleUnitType.Ward : effect.UnitTypes ?? work.Run.Skill?.UnitTypes ?? BattleUnitType.Combatants,
+                Speed = speed, Remaining = range, Pierce = !ward && effect.Flag("pierce"),
                 Homing = homing, OnHit = onHit, Visual = work.Visual
             });
             string sound = source.Kind == BattleUnitKind.Tower ? "tower_shot" :
@@ -511,7 +542,8 @@ namespace StarPlan
                 foreach (var hit in hits.OrderBy(item => item.order).ThenBy(item => item.actor.Id))
                 {
                     projectile.Hit.Add(hit.actor.Id);
-                    EmitHit(projectile.Owner, hit.actor, projectile.Run, Frame(hit.actor).Position, projectile.OnHit);
+                    if (projectile.Run?.WardAttack == true) HitWard(projectile.Owner, hit.actor, projectile.Run);
+                    else EmitHit(projectile.Owner, hit.actor, projectile.Run, Frame(hit.actor).Position, projectile.OnHit);
                     if (projectile.Pierce) continue;
                     ended = true;
                     break;
@@ -686,9 +718,11 @@ namespace StarPlan
             internal readonly string Kind;
             internal readonly bool Instant;
             internal readonly BattleEffect Effect;
+            internal readonly bool Basic;
+            internal readonly ShopItem Equipment;
 
             internal Packet(BattleActor source, BattleActor target, BattleRun run, float amount, string kind, bool instant,
-                BattleEffect effect)
+                BattleEffect effect, bool basic = false, ShopItem equipment = null)
             {
                 Source = source;
                 Target = target;
@@ -697,6 +731,8 @@ namespace StarPlan
                 Kind = kind;
                 Instant = instant;
                 Effect = effect;
+                Basic = basic;
+                Equipment = equipment;
             }
         }
     }

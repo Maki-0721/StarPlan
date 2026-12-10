@@ -1,0 +1,12 @@
+[Stats]
+magicResist = 18
+healthRegen = 2.0
+
+[Info]
+icon = icon.png
+format = 1
+id = star_moon_weave
+name = 月纬斗篷
+price = 375
+tier = component
+recipe = core_magic_resist, core_health_regen

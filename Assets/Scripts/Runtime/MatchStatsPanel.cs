@@ -13,7 +13,8 @@ namespace StarPlan
             ("lifeSteal", "吸血", "%"), ("spellVamp", "法术吸血", "%"),
             ("armorPen", "物理穿透", ""), ("armorPenPercent", "物理穿透率", "%"),
             ("magicPen", "法术穿透", ""), ("magicPenPercent", "法术穿透率", "%"),
-            ("healthRegen", "生命回复", ""), ("manaRegen", "法力回复", "")
+            ("healthRegen", "生命回复", ""), ("manaRegen", "法力回复", ""),
+            ("criticalDamage", "暴击伤害", "%")
         };
         readonly RectTransform panel;
         readonly Text[] compact = new Text[6];
@@ -32,16 +33,16 @@ namespace StarPlan
                 float y = .075f + i / 3 * .43f;
                 compact[i] = Text(strip, font, "", 15, x, y, x + .30f, y + .39f);
             }
-            panel = StarTheme.Node(hud, "Combat stats page", .018f, .377f, .231f, .88f);
+            panel = StarTheme.Node(hud, "Combat stats page", .018f, .188f, .231f, .631f);
             StarTheme.PanelImage(panel, StarTheme.SolidPanel, 12);
             Text(panel, StarTheme.TitleFont, "战斗属性", 27, .055f, .018f, .61f, .095f).color = StarTheme.Title;
             Text(panel, font, "基础 + 装备", 15, .59f, .018f, .947f, .095f, TextAnchor.MiddleRight)
                 .color = StarTheme.Muted;
             for (int i = 0; i < Fields.Length; i++)
             {
-                float y = .112f + i * .053f;
-                detail[i] = Text(panel, font, Fields[i].Caption, 15, .061f, y, .53f, y + .047f);
-                figures[i] = Text(panel, font, "", 15, .52f, y, .942f, y + .047f, TextAnchor.MiddleRight);
+                float y = .11f + i * .051f;
+                detail[i] = Text(panel, font, Fields[i].Caption, 15, .061f, y, .53f, y + .046f);
+                figures[i] = Text(panel, font, "", 15, .52f, y, .942f, y + .046f, TextAnchor.MiddleRight);
             }
             Hide();
         }

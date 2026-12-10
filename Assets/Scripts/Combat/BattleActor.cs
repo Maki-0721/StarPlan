@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace StarPlan
 {
-    public enum BattleUnitKind { Hero, Minion, Monster, Summon, Tower, Crystal }
+    public enum BattleUnitKind { Hero, Minion, Monster, Summon, Tower, Crystal, Ward }
     public enum BattleResult { None, Win, Draw }
 
     public sealed class BattleActor
@@ -120,14 +120,21 @@ namespace StarPlan
         internal BattleGear Gear(int slot) => slot >= 1 && slot <= EquipmentSlots ? Inventory[slot - 1] : null;
         public BattleSkill ItemSkill(int slot) => Gear(slot)?.Item.Active;
         public float ItemCooldown(int slot) => ItemCooldown(Gear(slot));
+        internal readonly Dictionary<string, long> GearCooldowns = new Dictionary<string, long>(Names);
         internal float ItemCooldown(BattleGear gear) => gear != null && ItemCooldowns.TryGetValue(gear.Item.Key, out long until)
             ? Math.Max(0, until - Now) * BattleSession.TickSeconds : 0;
 
         public float Cooldown(string slot) => slot != null && Cooldowns.TryGetValue(slot, out long until)
             ? Math.Max(0, until - Now) * BattleSession.TickSeconds : 0;
 
+        public float SkillCooldown(float seconds) => ReduceSkillCooldown(seconds, Stat("cooldownReduction"));
+
+        internal static float ReduceSkillCooldown(float seconds, float reduction) =>
+            seconds * (1 - Mathf.Clamp(reduction, 0, 40) / 100);
+
         public int SkillRank(string slot) => slot != null && Ranks.TryGetValue(slot, out int rank) ? rank : 1;
-        public void SetSkillRank(string slot, int rank) => Ranks[slot] = Math.Max(1, rank);
+        // 0 = 还没学（正式对局开局时 QWER 都是 0）；从没设过的槽位仍按 1 级算，试验场和召唤物不受影响。
+        public void SetSkillRank(string slot, int rank) => Ranks[slot] = Math.Max(0, rank);
         public bool HasStatus(string status)
         {
             foreach (var item in Statuses)
@@ -254,6 +261,7 @@ namespace StarPlan
                 case "attackrange": return 150;
                 case "attackspeed": return 1;
                 case "collisionradius": return 37;
+                case "criticaldamage": return 175;
                 case "level": return 1;
                 default: return 0;
             }
@@ -266,7 +274,8 @@ namespace StarPlan
         {
             "maxHealth", "health", "physicalAttack", "magicAttack", "moveSpeed", "level", "maxMana", "manaRegen", "healthRegen",
             "outgoingDamage", "damageTaken", "physicalDamageTaken", "magicDamageTaken", "armor", "magicResist", "minHealth", "armorPen", "armorPenPercent",
-            "magicPen", "magicPenPercent", "attackSpeed", "attackRange", "collisionRadius"
+            "magicPen", "magicPenPercent", "attackSpeed", "attackRange", "collisionRadius",
+            "criticalChance", "criticalDamage", "cooldownReduction", "lifeSteal", "spellVamp"
         };
         static readonly HashSet<string> CanonicalCombatStats = new HashSet<string>(CombatStats, StringComparer.Ordinal);
 
@@ -385,6 +394,10 @@ namespace StarPlan
 
     internal sealed class BattleRun
     {
+        internal bool WardAttack, WardHit;
+        internal bool? BasicCritical;
+        internal HashSet<int> GearHitTargets;
+        internal string ActionSlot;
         internal readonly BattleActor Source;
         internal readonly BattleState State;
         internal readonly BattleSkill Skill;

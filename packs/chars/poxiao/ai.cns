@@ -24,7 +24,7 @@ objective = 59
 order = Q, W, E, Q, Q, R, Q, E, Q, E, R, E, E, W, W, R, W, W
 
 [Build]
-items = cube_health, cube_combined, cube_passive, cube_attack
+items = core_health, star_bastion_plate, star_moon_carapace, core_boots, star_regolith_boots, star_sanguine_chain
 
 [Combo FallSlash]
 trigger = distance >= 205 && distance <= 580 && target.healthPercent <= 70 && cooldownR <= 0

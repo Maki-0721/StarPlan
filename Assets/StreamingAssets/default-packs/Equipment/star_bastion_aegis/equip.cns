@@ -1,0 +1,25 @@
+[Stats]
+maxHealth = 285
+armor = 39
+
+[Info]
+icon = icon.png
+format = 1
+id = star_bastion_aegis
+name = 岩环壁盾
+price = 820
+tier = complete
+recipe = star_bastion_plate, star_bastion_plate
+
+[Active]
+name = 岩环结界
+desc = 为自身获得 90 + 8% 自身最大生命的护盾，持续 3 秒。
+aim = none
+target = self
+cooldown = 45
+trigger = key
+type = shield
+amount = 90 + 0.08 * self.maxHealth
+time = 3
+vfx = shield
+vfxColor = #F1B760

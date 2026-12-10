@@ -24,7 +24,7 @@ objective = 39
 order = Q, E, W, Q, Q, R, Q, E, Q, E, R, E, E, W, W, R, W, W
 
 [Build]
-items = cube_attack, cube_combined, cube_passive
+items = core_attack_speed, star_prism_quiver, star_dawn_razor, core_boots, star_tailwind_boots, star_comet_repeater
 
 [Combo Peel]
 trigger = distance <= 255 && self.healthPercent < 75 && cooldownW <= 0

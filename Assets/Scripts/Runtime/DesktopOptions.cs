@@ -17,6 +17,7 @@ namespace StarPlan
         public bool confineWindowCursor = true;
         public float cameraSpeed = 1;
         public bool smartCast = true;
+        public string summonerFirst = SummonerSpells.Flash, summonerSecond = SummonerSpells.Teleport;
         public KeyCode[] bindings = GameplayBindings.Defaults();
 
         internal DesktopSettings Copy()
@@ -26,17 +27,19 @@ namespace StarPlan
             return copy;
         }
 
-        internal void Normalize()
+        internal bool Normalize()
         {
             if (width <= 0 || height <= 0) { width = 0; height = 0; }
             quality = Mathf.Clamp(quality, 0, 2);
             if (Array.IndexOf(DesktopOptions.FrameLimits, frameLimit) < 0) frameLimit = 60;
-            bindings = GameplayBindings.Normalize(bindings);
+            bindings = GameplayBindings.Normalize(bindings, out bool migratedBindings);
+            SummonerSpells.Normalize(ref summonerFirst, ref summonerSecond);
             master = Gain(master);
             effects = Gain(effects);
             music = Gain(music);
             ui = Gain(ui);
             cameraSpeed = float.IsNaN(cameraSpeed) ? 1 : Mathf.Clamp(cameraSpeed, .4f, 2);
+            return migratedBindings;
         }
 
         static float Gain(float value) => float.IsNaN(value) ? 1 : Mathf.Clamp01(value);
@@ -61,6 +64,16 @@ namespace StarPlan
         internal static float CameraMoveSpeed => current.cameraSpeed;
         internal static bool SmartCast => current.smartCast;
         internal static bool ShowFps => current.showFps;
+        internal static string SummonerAt(int index) => index == 0 ? current.summonerFirst : current.summonerSecond;
+
+        internal static void ChooseSummoner(int index, string id)
+        {
+            string first = index == 0 ? id : current.summonerFirst == id ? current.summonerSecond : current.summonerFirst;
+            string second = index == 1 ? id : current.summonerSecond == id ? current.summonerFirst : current.summonerSecond;
+            current.summonerFirst = first;
+            current.summonerSecond = second;
+            WriteCurrentSettings();
+        }
         internal static bool Pressed(GameplayBinding action) => GameplayBindings.Pressed(current.bindings, action);
         internal static string Label(GameplayBinding action) => bindingLabels[(int)action];
         internal static int DisplayHz => Mathf.Max(1, Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value));
@@ -86,12 +99,17 @@ namespace StarPlan
                 value = new DesktopSettings();
                 Debug.LogWarning("[StarPlan] 无法读取本机设置：" + error.Message);
             }
-            Apply(value);
+            if (Apply(value)) WriteCurrentSettings();
         }
 
         internal static bool Save(DesktopSettings settings)
         {
             Apply(settings.Copy());
+            return WriteCurrentSettings();
+        }
+
+        static bool WriteCurrentSettings()
+        {
             string folder = Path.GetDirectoryName(file);
             string temporary = Path.Combine(folder, ".settings-" + Guid.NewGuid().ToString("N"));
             try
@@ -118,9 +136,9 @@ namespace StarPlan
             }
         }
 
-        static void Apply(DesktopSettings settings)
+        static bool Apply(DesktopSettings settings)
         {
-            settings.Normalize();
+            bool migratedBindings = settings.Normalize();
             current = settings;
             bindingLabels = Array.ConvertAll(current.bindings, GameplayBindings.KeyName);
             int quality = Array.IndexOf(QualitySettings.names, QualityNames[settings.quality]);
@@ -136,6 +154,7 @@ namespace StarPlan
                 if (Screen.width != settings.width || Screen.height != settings.height || Screen.fullScreenMode != mode)
                     Screen.SetResolution(settings.width, settings.height, mode);
             }
+            return migratedBindings;
         }
     }
 }

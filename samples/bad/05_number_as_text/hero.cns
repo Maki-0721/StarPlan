@@ -1,0 +1,15 @@
+[Role]
+role = fighter
+
+[Info]
+format = 1
+id = bad_number_as_text
+name = 数字写成文字坏包
+
+[Stats]
+maxHealth = 六百
+physicalAttack = 58
+moveSpeed = 340
+
+[Growth]
+maxHealth = 88

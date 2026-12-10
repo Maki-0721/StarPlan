@@ -69,13 +69,13 @@ namespace StarPlan
                 node.sizeDelta = new Vector2(150, 38);
                 var label = node.gameObject.AddComponent<Text>();
                 label.font = font;
-                label.fontSize = 24;
+                label.fontSize = feedback.Critical ? 27 : 24;
                 label.fontStyle = FontStyle.Bold;
                 label.alignment = TextAnchor.MiddleCenter;
                 label.raycastTarget = false;
                 label.supportRichText = false;
                 label.horizontalOverflow = HorizontalWrapMode.Overflow;
-                label.text = (feedback.Kind == BattleFeedbackKind.Heal ? "+" : "") +
+                label.text = (feedback.Critical ? "暴击 " : feedback.Kind == BattleFeedbackKind.Heal ? "+" : "") +
                     feedback.Amount.ToString("0", CultureInfo.InvariantCulture);
                 var outline = node.gameObject.AddComponent<Outline>();
                 outline.effectColor = new Color32(21, 26, 29, 235);
@@ -112,7 +112,7 @@ namespace StarPlan
                     Label = label,
                     Recipient = feedback.Recipient,
                     World = at,
-                    Color = FeedbackColor(feedback.Kind),
+                    Color = feedback.Critical ? new Color32(255, 218, 120, 255) : FeedbackColor(feedback.Kind),
                     Started = now,
                     Lane = lane,
                     Baseline = baseline,

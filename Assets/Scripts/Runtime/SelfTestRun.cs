@@ -88,12 +88,33 @@ namespace StarPlan
             yield return null;
         }
 
+        internal IEnumerator Drag(Vector2 from, Vector2 to)
+        {
+            yield return Move(from);
+            input.Button(false, true);
+            try
+            {
+                for (int i = 1; i <= 4; i++) yield return Move(Vector2.Lerp(from, to, i / 4f));
+                yield return Pause();
+            }
+            finally { input.Release(); }
+            yield return null;
+        }
+
         internal IEnumerator Key(KeyCode key) => Hold(key, .065f);
 
         internal IEnumerator Hold(KeyCode key, float seconds)
         {
             input.Key(key, true);
             try { yield return Pause(seconds); }
+            finally { input.Release(); }
+            yield return null;
+        }
+
+        internal IEnumerator Hold(KeyCode key, IEnumerator action)
+        {
+            input.Key(key, true);
+            try { yield return action; }
             finally { input.Release(); }
             yield return null;
         }

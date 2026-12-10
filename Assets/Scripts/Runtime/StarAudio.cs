@@ -16,6 +16,17 @@ namespace StarPlan
         const float UiHeadroom = .12f;
         const float MusicHeadroom = .25f;
         const float FadeSeconds = 1.25f;
+        const string MenuTrack = "Audio/Music/menu";
+        const string BattleTrack = "Audio/Music/match";
+        const string OpeningTrack = "Audio/Music/match_opening";
+        const string WaveTrack = "Audio/Music/match_wave";
+        const string SelectionTrack = "Audio/Music/selection";
+        const string TeamFightTrack = "Audio/Music/teamfight";
+        const float TeamFightIn = 1f, TeamFightOut = 2.5f;
+        // 主程序的本地音乐文件夹：exe 旁的 music\ 里放同名文件就优先播放：menu.ogg 主菜单、selection.ogg 选人、
+        // match_opening.ogg 开局、match.ogg 战斗循环（.ogg/.wav/.mp3 均可）。不放就用内置曲目。
+        // 这个文件夹不进发布包，供玩家本机替换音乐。
+        static readonly string[] MusicExtensions = { ".ogg", ".wav", ".mp3" };
 
         sealed class Voice
         {
@@ -53,9 +64,14 @@ namespace StarPlan
         readonly Voice[] world = new Voice[WorldVoiceCount], ui = new Voice[UiVoiceCount];
         readonly AudioSource[] music = new AudioSource[2];
         readonly float[] mix = new float[2], fadeFrom = new float[2], musicGain = new float[2];
-        int incoming = -1, trackVersion;
-        string requestedTrack;
-        float fadeElapsed;
+        int incoming = -1, trackVersion, waveDeck = -1, openingDeck = -1;
+        string requestedTrack, queuedBattleTrack, openingKey;
+        // 团战音乐：battleKey 是当前对局的战斗循环，切回来时从 battleResume 接着放。
+        string battleKey, battlePath, teamFightKey;
+        bool teamFight;
+        float battleResume;
+        AudioClip waveCue;
+        float fadeElapsed, fadeDuration = FadeSeconds;
         bool stopping;
 
         internal static StarAudio Create(Transform parent)
@@ -70,7 +86,6 @@ namespace StarPlan
             for (int i = 0; i < audio.music.Length; i++)
             {
                 audio.music[i] = audio.MakeSource("Music channel " + (i + 1), false);
-                audio.music[i].loop = true;
                 audio.music[i].priority = 32;
             }
             active = audio;
@@ -238,9 +253,120 @@ namespace StarPlan
             _ => AudioType.UNKNOWN
         };
 
-        internal async Task SetMusic(bool inMatch, string customPath = null)
+        static string LocalMusic(string name)
         {
-            string resource = "Audio/Music/" + (inMatch ? "match" : "menu");
+            try
+            {
+                string folder = Path.Combine(DesktopDiagnostics.ApplicationDirectory, "music");
+                foreach (string extension in MusicExtensions)
+                {
+                    string path = Path.Combine(folder, name + extension);
+                    if (File.Exists(path)) return path;
+                }
+            }
+            catch (Exception error) when (PackFiles.IsReadError(error)) { }
+            return null;
+        }
+
+        // 主菜单：大厅音乐。地图自带的 [Music] track 优先于本地音乐文件夹，本地文件夹优先于内置曲目。
+        internal Task SetMusic(bool inMatch, string customPath = null) => SetMusic(inMatch, customPath, FadeSeconds, 0);
+
+        Task SetMusic(bool inMatch, string customPath, float transition, float startAt)
+        {
+            waveDeck = -1;
+            queuedBattleTrack = null;
+            teamFight = false;
+            string path = customPath ?? LocalMusic(inMatch ? "match" : "menu");
+            battlePath = inMatch ? customPath : null;
+            battleKey = inMatch ? path ?? BattleTrack : null;
+            return SelectMusic(inMatch ? BattleTrack : MenuTrack, path, true, transition, startAt);
+        }
+
+        // 团战开始切团战曲，结束切回战斗循环并接着原来的位置放。开场曲、结算和大厅都不受影响。
+        internal void SetTeamFight(bool active)
+        {
+            if (active == teamFight) return;
+            if (active)
+            {
+                if (battleKey == null || requestedTrack != battleKey || incoming < 0 || !music[incoming].clip) return;
+                string local = LocalMusic("teamfight");
+                if (local == null && !Resources.Load<AudioClip>(TeamFightTrack)) return;
+                teamFight = true;
+                battleResume = music[incoming].time;
+                teamFightKey = local ?? TeamFightTrack;
+                Debug.Log("[StarPlan] 团战开始，切团战音乐");
+                _ = SelectMusic(TeamFightTrack, local, true, TeamFightIn, 0);
+                return;
+            }
+            teamFight = false;
+            if (requestedTrack != teamFightKey) return;
+            Debug.Log("[StarPlan] 团战结束，切回战斗循环");
+            _ = SetMusic(true, battlePath, TeamFightOut, battleResume);
+        }
+
+        // 选人大厅和席位页：选人音乐（主菜单放大厅曲，进选人页换选人曲）。没有选人曲时沿用大厅曲。
+        internal Task SetSelectionMusic()
+        {
+            waveDeck = -1;
+            queuedBattleTrack = null;
+            battleKey = null;
+            teamFight = false;
+            string local = LocalMusic("selection");
+            if (local == null && !Resources.Load<AudioClip>(SelectionTrack)) return SetMusic(false);
+            return SelectMusic(SelectionTrack, local);
+        }
+
+        internal void BeginBattleMusic(bool hasWave, string customPath)
+        {
+            if (!hasWave)
+            {
+                _ = SetMusic(true, customPath);
+                return;
+            }
+
+            waveDeck = openingDeck = -1;
+            queuedBattleTrack = customPath;
+            battleKey = null;
+            teamFight = false;
+            // 开场曲完整放完再接战斗循环，中间不插首波提示音。
+            string localOpening = LocalMusic("match_opening");
+            waveCue = null;
+            _ = Load(customPath);
+            openingKey = localOpening ?? OpeningTrack;
+            _ = SelectMusic(OpeningTrack, localOpening, loop: false);
+        }
+
+        internal void PlayFirstWaveMusic()
+        {
+            if (!waveCue)
+            {
+                // 开场曲还在放就等它放完再接循环；Update 里 waveDeck 那一路会接上。
+                if (requestedTrack == openingKey && (openingDeck < 0 || music[openingDeck].isPlaying))
+                {
+                    if (openingDeck >= 0) waveDeck = openingDeck;
+                    return; // 开场曲还在载入或还在放：等它放完，由 Update 接上战斗循环
+                }
+                _ = SetMusic(true, queuedBattleTrack);
+                return;
+            }
+
+            requestedTrack = WaveTrack;
+            trackVersion++;
+            PlayMusic(waveCue, loop: false, transition: .24f);
+            waveDeck = incoming;
+        }
+
+        internal void StopMusic()
+        {
+            trackVersion++;
+            requestedTrack = queuedBattleTrack = battleKey = null;
+            teamFight = false;
+            waveDeck = -1;
+            BeginFade(-1, .45f);
+        }
+
+        async Task SelectMusic(string resource, string customPath, bool loop = true, float transition = FadeSeconds, float startAt = 0)
+        {
             string key = customPath ?? resource;
             if (requestedTrack == key) return;
             requestedTrack = key;
@@ -248,11 +374,17 @@ namespace StarPlan
             AudioClip clip = customPath == null ? null : await Load(customPath);
             if (stopping || revision != trackVersion) return;
             if (!clip) clip = Resources.Load<AudioClip>(resource);
-            if (!clip) return;
+            if (clip) PlayMusic(clip, loop, transition, startAt);
+            openingDeck = clip && key == openingKey ? incoming : -1;
+        }
+
+        void PlayMusic(AudioClip clip, bool loop, float transition, float startAt = 0)
+        {
             for (int i = 0; i < music.Length; i++)
             {
                 if (music[i].clip != clip || !music[i].isPlaying) continue;
-                BeginFade(i);
+                music[i].loop = loop;
+                BeginFade(i, transition);
                 return;
             }
             int former = mix[1] > mix[0] ? 1 : 0;
@@ -260,15 +392,18 @@ namespace StarPlan
             mix[next] = 0;
             music[next].Stop();
             music[next].clip = clip;
+            music[next].loop = loop;
             music[next].volume = musicGain[next] = 0;
+            if (startAt > 0 && clip.length > 0) music[next].time = startAt % clip.length;
             music[next].Play();
-            BeginFade(next);
+            BeginFade(next, transition);
         }
 
-        void BeginFade(int next)
+        void BeginFade(int next, float duration)
         {
             incoming = next;
             fadeElapsed = 0;
+            fadeDuration = duration;
             Array.Copy(mix, fadeFrom, mix.Length);
         }
 
@@ -279,14 +414,20 @@ namespace StarPlan
             pending.Clear();
             Mix(world, WorldHeadroom * DesktopOptions.EffectVolume, now);
             Mix(ui, UiHeadroom * DesktopOptions.UiVolume, now);
-            fadeElapsed = Mathf.Min(FadeSeconds, fadeElapsed + Time.unscaledDeltaTime);
+            if (waveDeck >= 0 && !AudioListener.pause && !music[waveDeck].isPlaying)
+                _ = SetMusic(true, queuedBattleTrack);
+            // 没有首波提示时，开场曲先于首波放完也直接接战斗循环，不留空白。
+            else if (waveDeck < 0 && !waveCue && openingDeck >= 0 && requestedTrack == openingKey &&
+                     !music[openingDeck].isPlaying && !AudioListener.pause)
+                _ = SetMusic(true, queuedBattleTrack);
+            fadeElapsed = Mathf.Min(fadeDuration, fadeElapsed + Time.unscaledDeltaTime);
             for (int i = 0; i < music.Length; i++)
             {
-                mix[i] = Mathf.Lerp(fadeFrom[i], i == incoming ? 1 : 0, fadeElapsed / FadeSeconds);
+                mix[i] = Mathf.Lerp(fadeFrom[i], i == incoming ? 1 : 0, fadeElapsed / fadeDuration);
                 float gain = mix[i] * MusicHeadroom * DesktopOptions.MusicVolume;
                 if (musicGain[i] != gain)
                     music[i].volume = musicGain[i] = gain;
-                if (i != incoming && fadeElapsed >= FadeSeconds && music[i].clip)
+                if (i != incoming && fadeElapsed >= fadeDuration && music[i].clip)
                 {
                     music[i].Stop();
                     music[i].clip = null;

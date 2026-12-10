@@ -1,0 +1,17 @@
+[Role]                         ; 必填，最上面是定位；第一个是主定位，最多两个
+role = mage, support           ; 主定位法师，第二定位辅助
+
+[Info]
+format = 1                     ; 格式版本只写在人物主文件
+id = cube_summon               ; 包内唯一标识
+name = 召唤                    ; 选人界面显示名
+attack = basic                 ; 默认普攻，对应 skills.cns 的 [Attack basic]
+                               ; 省略 model：包内无 model.glb 时正常显示方块
+
+[Stats]                        ; 初始数值；采用计划书示例的占位值，不作平衡设定
+maxHealth = 620
+physicalAttack = 58
+moveSpeed = 340                ; 速度单位为 MOBA 习惯单位，100 = 1 米
+
+[Growth]                       ; 每级成长
+maxHealth = 88

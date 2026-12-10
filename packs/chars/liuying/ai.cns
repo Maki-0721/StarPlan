@@ -23,7 +23,7 @@ objective = 48
 order = Q, E, W, Q, Q, R, Q, E, Q, E, R, E, E, W, W, R, W, W
 
 [Build]
-items = cube_attack, cube_active, cube_health, cube_combined
+items = core_attack, star_edge_alloy, star_rail_splitter, core_boots, star_tailwind_boots, star_sanguine_chain
 
 [Combo Finish]
 trigger = distance <= 390 && target.healthPercent <= 22 && cooldownR <= 0

@@ -197,10 +197,11 @@ namespace StarPlan
         {
             var actor = player.Actor;
             var skill = actor.Skill(slot);
-            if (actor.Cooldown(slot) > 0 || !CanBegin(actor, skill, actor.SkillRank(slot))) return false;
+            if (actor.SkillRank(slot) <= 0 || actor.Cooldown(slot) > 0 || !CanBegin(actor, skill, actor.SkillRank(slot))) return false;
             if (profile.Support?.Slot == slot && !SupportNeeded(match, actor, skill, profile.Support)) return false;
             var target = SkillTarget(match, actor, skill, enemy, locked);
             if (target == null || !Condition(skill.Condition, player, target)) return false;
+            if (profile.UseWhen.TryGetValue(slot, out var condition) && !Condition(condition, player, enemy)) return false;
             Hold(match, actor);
             match.Battle.QueueSkill(actor, slot, Aim(actor, skill, target), target);
             return true;

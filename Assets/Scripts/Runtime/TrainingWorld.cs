@@ -53,7 +53,7 @@ namespace StarPlan
         Vector3 position;
         Vector2 facing;
         float moveSpeed;
-        bool playerAlive = true;
+        bool playerAlive = true, forcedMotion;
         BattleState form;
 
         internal Vector3 Position => position;
@@ -405,13 +405,15 @@ namespace StarPlan
             return PackPoint(next);
         }
 
-        internal void TrackPlayer(Vector2 at, Vector2 direction, bool alive, BattleState state)
+        internal void TrackPlayer(Vector2 at, Vector2 direction, bool alive, BattleState state,
+            bool forcedMotion = false, bool relocated = false)
         {
             previous = position;
             position = GroundPoint(at);
             facing = direction;
             moveSpeed = PlanarSpeed(position - previous);
-            if (playerAlive != alive)
+            this.forcedMotion = forcedMotion;
+            if (relocated || playerAlive != alive)
             {
                 previous = position;
                 moveSpeed = 0;
@@ -492,7 +494,7 @@ namespace StarPlan
             bool aiming = aim.sqrMagnitude > .0001f;
             player.rotation = RenderHeading(player.rotation, aiming ? aim : facing, aiming);
             UpdatePlayerVisibility();
-            if (playerAlive) motion?.Move(form, moveSpeed);
+            if (playerAlive) motion?.Move(form, moveSpeed, forcedMotion);
             LookAtPlayer();
         }
 

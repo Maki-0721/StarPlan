@@ -68,10 +68,32 @@ namespace StarPlan
             internal readonly List<Clip> Clips = new List<Clip>();
             internal readonly Dictionary<string, string> Resolved = new Dictionary<string, string>(PackFiles.NameComparer);
             internal readonly Transform UpperBody;
-            internal string LoopName;
-            internal AnimationState Action;
+            readonly Dictionary<string, ActionClip> actionClips = new Dictionary<string, ActionClip>(StringComparer.Ordinal);
+            ActionClip active;
+            internal AnimationState LoopState, RunState;
+            internal AnimationState Action => active?.State;
             internal HumanoidMotions.Archery Bow;
-            internal bool Mixed, Fading;
+            internal bool HasRunClip, Released;
+            bool attack, dying;
+            float endsAt, fadeSeconds, fadeEndsAt, bowDeadline;
+
+            internal float ActionDeadline
+            {
+                get
+                {
+                    if (active == null) return 0;
+                    if (fadeEndsAt > 0) return fadeEndsAt;
+                    return Bow.Valid && !Released ? bowDeadline + fadeSeconds : endsAt;
+                }
+            }
+
+            sealed class ActionClip
+            {
+                internal readonly AnimationState State;
+                internal bool Mixed;
+
+                internal ActionClip(AnimationState state) => State = state;
+            }
 
             internal Track(Animation animation, bool useHumanoid)
             {
@@ -89,37 +111,115 @@ namespace StarPlan
                     if (!state.name.StartsWith(HumanoidMotions.ClipPrefix, StringComparison.Ordinal)) Clips.Add(new Clip(state.name));
             }
 
-            static string NormalBone(string name) =>
-                name.Substring(name.LastIndexOf(':') + 1).ToLowerInvariant().Replace("_", "").Replace("-", "");
-
-            internal AnimationState ActionState(string source)
+            static string NormalBone(string name)
             {
-                string alias = "__StarPlan.Action." + source;
-                var state = Animation[alias];
-                if (state != null) return state;
-                Animation.AddClip(Animation[source].clip, alias);
-                state = Animation[alias];
-                state.layer = 1;
-                state.wrapMode = WrapMode.ClampForever;
-                return state;
+                string key = name.Substring(name.LastIndexOf(':') + 1).ToLowerInvariant().Replace("_", "").Replace("-", "");
+                if (key.StartsWith("mixamorig", StringComparison.Ordinal)) return key.Substring(9);
+                if (!key.StartsWith("bip", StringComparison.Ordinal)) return key;
+                int index = 3;
+                while (index < key.Length && char.IsDigit(key[index])) index++;
+                return index > 3 ? key.Substring(index) : key;
             }
 
-            internal void SetMixing(bool upperOnly)
+            ActionClip GetActionClip(string source, string alias)
             {
-                if (Action == null || !UpperBody || Mixed == upperOnly) return;
-                if (upperOnly) Action.AddMixingTransform(UpperBody, true);
-                else Action.RemoveMixingTransform(UpperBody);
-                Mixed = upperOnly;
+                if (actionClips.TryGetValue(alias, out var clip)) return clip;
+                Animation.AddClip(Animation[source].clip, alias);
+                var state = Animation[alias];
+                state.layer = 1;
+                state.wrapMode = WrapMode.ClampForever;
+                clip = new ActionClip(state);
+                actionClips.Add(alias, clip);
+                return clip;
+            }
+
+            internal void StartAction(string source, bool attack, bool death, float now)
+            {
+                var next = GetActionClip(source, "__StarPlan.Action." + source);
+                if (next.State.enabled)
+                {
+                    // Replaying an active clip needs a second state so its old pose can fade out.
+                    var alternate = GetActionClip(source, "__StarPlan.ActionOverlap." + source);
+                    if (!alternate.State.enabled || alternate.State.weight < next.State.weight)
+                        next = alternate;
+                    if (next.State.enabled) Animation.Stop(next.State.name);
+                }
+                active = next;
+                var state = next.State;
+                this.attack = attack;
+                dying = death;
+                Released = false;
+                Bow = HumanoidMotions.BowFor(source);
+                SetMixing(!death && (attack || HasRunClip));
+
+                float duration = state.length;
+                fadeSeconds = Mathf.Min(BlendSeconds, duration * .3f);
+                endsAt = now + duration;
+                bowDeadline = Bow.Valid ? Mathf.Max(endsAt, now + Bow.Release + BowReleaseGrace) : 0;
+                fadeEndsAt = 0;
+                state.time = 0;
+                state.speed = 1;
+                Animation.CrossFade(state.name, fadeSeconds, PlayMode.StopSameLayer);
+            }
+
+            internal void UpdateAction(float now, bool forcedMotion)
+            {
+                var action = Action;
+                if (action == null || dying) return;
+                SetMixing(!forcedMotion && (attack || HasRunClip));
+
+                if (fadeEndsAt > 0)
+                {
+                    if (now >= fadeEndsAt) ClearAction();
+                    return;
+                }
+                if (Bow.Valid && !Released && now < bowDeadline)
+                {
+                    if (action.time >= Bow.Release)
+                    {
+                        // Stay at the end of the draw until the authored release event arrives.
+                        action.time = Mathf.Max(0, Bow.Release - .0001f);
+                        action.speed = 0;
+                    }
+                    return;
+                }
+
+                float remaining = endsAt - now;
+                if (remaining > fadeSeconds) return;
+                // A late render frame still gets a fade instead of cutting a weighted pose.
+                float fade = Mathf.Clamp(remaining, Mathf.Min(MinTailFade, fadeSeconds), fadeSeconds);
+                Animation.Blend(action.name, 0, fade);
+                fadeEndsAt = now + fade;
+            }
+
+            internal void ReleaseBow(float now)
+            {
+                if (!Bow.Valid || Released || fadeEndsAt > 0 || now > bowDeadline) return;
+                var action = Action;
+                if (action == null) return;
+                action.time = Bow.Release;
+                action.speed = 1;
+                endsAt = now + Mathf.Max(0, action.length - Bow.Release);
+                Released = true;
+            }
+
+            void SetMixing(bool upperOnly)
+            {
+                if (active == null || !UpperBody || active.Mixed == upperOnly) return;
+                if (upperOnly) active.State.AddMixingTransform(UpperBody, true);
+                else active.State.RemoveMixingTransform(UpperBody);
+                active.Mixed = upperOnly;
             }
 
             internal void ClearAction()
             {
-                if (Action == null) return;
-                SetMixing(false);
-                Animation.Stop(Action.name);
-                Action = null;
+                if (active == null) return;
+                foreach (var clip in actionClips.Values)
+                    if (clip.State.enabled) Animation.Stop(clip.State.name);
+                active = null;
                 Bow = default;
-                Fading = false;
+                Released = false;
+                fadeEndsAt = 0;
             }
 
             internal string Named(string name)
@@ -155,14 +255,18 @@ namespace StarPlan
         }
 
         const float BlendSeconds = .14f;
+        const float MinTailFade = .035f;
+        const float BowReleaseGrace = .20f;
+        const float GaitResponse = .075f;
+        const float RunStartSpeed = .06f, RunStopSpeed = .03f;
         readonly Track[] tracks;
         readonly IReadOnlyDictionary<string, string> hero, skin;
         readonly float nominalRunSpeed;
         readonly ArcheryPresentation archery;
         string priorAction, priorPreferred;
         Vector2 aim;
-        bool dying, released;
-        float until;
+        bool running;
+        float until, gaitRate;
 
         internal PackAnimationPlayer(Transform model, IReadOnlyDictionary<string, string> hero,
             IReadOnlyDictionary<string, string> skin = null, float centerYaw = 0, bool useHumanoid = true)
@@ -184,37 +288,36 @@ namespace StarPlan
 
         internal void Reset()
         {
-            until = 0;
+            until = gaitRate = 0;
+            running = false;
             aim = Vector2.zero;
             priorAction = priorPreferred = null;
             foreach (var track in tracks) track.ClearAction();
             archery?.Hide();
         }
 
-        internal void Move(BattleState form, float metresPerSecond)
+        internal void Move(BattleState form, float metresPerSecond, bool forcedMotion = false)
         {
-            bool run = metresPerSecond > .035f;
-            if (!Busy)
-            {
-                foreach (var track in tracks) track.ClearAction();
-                archery?.Hide();
-            }
-            Loop(run ? "run" : "idle", run ? form?.Run : form?.Idle);
+            bool wasRunning = running;
+            running = !forcedMotion && metresPerSecond > (wasRunning ? RunStopSpeed : RunStartSpeed);
+            float targetRate = running ? Mathf.Min(metresPerSecond / nominalRunSpeed, 2.65f) : 0;
+            if (forcedMotion || (!wasRunning && running) || Mathf.Abs(gaitRate - targetRate) < .0001f)
+                gaitRate = targetRate;
+            else gaitRate = Mathf.Lerp(gaitRate, targetRate, 1 - Mathf.Exp(-Time.deltaTime / GaitResponse));
+
+            Loop(running ? "run" : "idle", running ? form?.Run : form?.Idle);
+            float previousDeadline = until;
+            until = 0;
+            float now = Time.time;
             foreach (var track in tracks)
             {
-                if (run && track.LoopName != null)
-                    track.Animation[track.LoopName].speed = Mathf.Clamp(metresPerSecond / nominalRunSpeed, .14f, 2.65f);
-                if (track.Action == null) continue;
-                if (track.Bow.Valid && !released && track.Action.time >= track.Bow.Release)
-                {
-                    // The cast's authored release signal and projectile launch share one battle tick.
-                    track.Action.time = Mathf.Max(0, track.Bow.Release - .0001f);
-                    track.Action.speed = 0;
-                }
-                if (track.Fading || dying || Time.time < until - BlendSeconds) continue;
-                track.Animation.Blend(track.Action.name, 0, BlendSeconds);
-                track.Fading = true;
+                var gait = track.RunState;
+                if (gait != null && (track.HasRunClip || (gait != track.LoopState && gait.enabled)))
+                    gait.speed = gaitRate;
+                track.UpdateAction(now, forcedMotion);
+                until = Mathf.Max(until, track.ActionDeadline);
             }
+            if (previousDeadline > 0 && until == 0) archery?.Hide();
         }
 
         internal void RenderAccessories()
@@ -223,30 +326,45 @@ namespace StarPlan
             foreach (var track in tracks)
             {
                 if (track.Action == null || !track.Bow.Valid) continue;
-                archery.Render(track.Bow, track.Action.time, track.Action.weight, released);
+                archery.Render(track.Bow, track.Action.time, track.Action.weight, track.Released);
                 return;
             }
+            archery.Hide();
         }
 
         internal void Loop(string action, string preferred = null, bool preview = false)
         {
-            if (action == priorAction && preferred == priorPreferred) return;
+            bool changed = action != priorAction || preferred != priorPreferred;
             priorAction = action;
             priorPreferred = preferred;
             foreach (var track in tracks)
             {
-                string name = Resolve(track, preferred) ?? Resolve(track, action) ?? Resolve(track, "idle");
-                if (name == null) continue;
                 var motion = track.Animation;
-                track.LoopName = name;
-                motion[name].speed = 1;
-                motion[name].wrapMode = WrapMode.Loop;
-                if (preview)
+                var previous = track.LoopState;
+                if (changed)
                 {
-                    motion.Play(name);
+                    string name = Resolve(track, preferred) ?? Resolve(track, action);
+                    track.HasRunClip = action == "run" && name != null;
+                    name ??= Resolve(track, "idle");
+                    track.LoopState = name == null ? null : motion[name];
+                    if (track.LoopState != null)
+                    {
+                        track.LoopState.wrapMode = WrapMode.Loop;
+                        if (track.HasRunClip) track.RunState = track.LoopState;
+                        else track.LoopState.speed = 1;
+                    }
+                }
+                var loop = track.LoopState;
+                if (loop == null || !motion.isActiveAndEnabled) continue;
+                bool playing = motion.IsPlaying(loop.name);
+                if (preview && (changed || !playing))
+                {
+                    motion.Play(loop.name);
                     motion.Sample();
                 }
-                else if (!motion.IsPlaying(name)) motion.CrossFade(name, BlendSeconds, PlayMode.StopSameLayer);
+                // A requested clip may still be fading out from a previous request.
+                else if (previous != loop || !playing)
+                    motion.CrossFade(loop.name, BlendSeconds, PlayMode.StopSameLayer);
             }
         }
 
@@ -255,46 +373,35 @@ namespace StarPlan
             if (string.IsNullOrWhiteSpace(action)) return;
             if (PackFiles.NameComparer.Equals(action, "releaseBow"))
             {
-                ReleaseBow();
+                until = 0;
+                float release = Time.time;
+                foreach (var track in tracks)
+                {
+                    track.ReleaseBow(release);
+                    until = Mathf.Max(until, track.ActionDeadline);
+                }
                 return;
             }
 
             bool upperBody = PackFiles.NameComparer.Equals(action, "attack");
-            float duration = 0;
+            bool death = PackFiles.NameComparer.Equals(action, "death");
+            float now = Time.time;
+            float deadline = 0;
+            bool played = false;
             foreach (var track in tracks)
             {
                 string source = Resolve(track, action);
-                if (source == null) continue;
-                track.SetMixing(false);
-                var state = track.ActionState(source);
-                track.Action = state;
-                track.SetMixing(upperBody);
-                track.Bow = HumanoidMotions.BowFor(source);
-                track.Fading = false;
-                state.time = 0;
-                state.speed = 1;
-                track.Animation.CrossFade(state.name, BlendSeconds, PlayMode.StopSameLayer);
-                duration = Mathf.Max(duration, state.length);
+                if (source != null && track.Animation[source].length > 0)
+                {
+                    track.StartAction(source, upperBody, death, now);
+                    played = true;
+                }
+                deadline = Mathf.Max(deadline, track.ActionDeadline);
             }
-            if (duration <= 0) return;
-            dying = PackFiles.NameComparer.Equals(action, "death");
+            if (!played) return;
             aim = direction;
-            released = false;
-            until = Time.time + duration;
+            until = deadline;
             archery?.Hide();
-        }
-
-        void ReleaseBow()
-        {
-            if (released || !Busy) return;
-            foreach (var track in tracks)
-            {
-                if (track.Action == null || !track.Bow.Valid) continue;
-                track.Action.time = track.Bow.Release;
-                track.Action.speed = 1;
-                until = Mathf.Max(until, Time.time + track.Action.length - track.Bow.Release);
-            }
-            released = true;
         }
 
         internal void Hit()

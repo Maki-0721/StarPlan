@@ -156,10 +156,11 @@ namespace StarPlan
             }
 
             Label(details, "Hero name", hero.Name, 42, .05f, .048f, .92f, .137f, StarTheme.Title, heading: true);
-            if (skin?.Cube != true && (skin?.ModelPath ?? hero.ModelPath) != null)
+            bool hasModel = StarHeroPreview.HasModel(hero, skin);
+            if (hasModel)
             {
                 DetailButton("立绘", .17f, .79f, .295f, .844f, () => preview.Set(hero, skin, portraits), false);
-                DetailButton("3D 模型", .312f, .79f, .437f, .844f, () => preview.Set(hero, skin), false);
+                DetailButton("3D 模型", .312f, .79f, .437f, .844f, () => preview.Set(hero, skin, showModel: true), false);
             }
             RoleBadges(hero);
             var skills = StarTheme.Node(details, "Hero skill list", .588f, .219f, .955f, .799f);
@@ -202,7 +203,8 @@ namespace StarPlan
             {
                 DetailButton("默认星云", .55f, .858f, .678f, .942f, () => background(null, null, false), false);
                 bool hasSplash = hero.SplashFor(skin) != null;
-                DetailButton("3D 模型", .691f, .858f, .817f, .942f, () => background(hero, skin, false), !hasSplash);
+                if (hasModel)
+                    DetailButton("设为 3D 背景", .691f, .858f, .817f, .942f, () => background(hero, skin, false), !hasSplash);
                 if (hasSplash)
                     DetailButton("立绘铺满", .83f, .858f, .956f, .942f, () => background(hero, skin, true), true);
             }
@@ -423,7 +425,7 @@ namespace StarPlan
             scroll.horizontal = horizontal;
             scroll.vertical = !horizontal;
             scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 38;
+            scroll.scrollSensitivity = 100; // 原 38 偏慢，和大厅列表统一。
             return scroll;
         }
 

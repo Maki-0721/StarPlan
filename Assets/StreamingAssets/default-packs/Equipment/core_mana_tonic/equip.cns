@@ -1,0 +1,19 @@
+[Info]
+icon = icon.png
+format = 1
+id = core_mana_tonic
+name = 澄辉露
+price = 55
+stack = 4
+
+[Active]
+name = 澄辉露
+desc = 拥有法力且法力未满时，立即恢复 45 点法力。
+aim = none
+target = self
+condition = maxMana > 0 && mana < maxMana
+cooldown = 8
+trigger = key
+type = setVar
+var = mana
+add = 45

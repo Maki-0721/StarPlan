@@ -23,7 +23,7 @@ objective = 73
 order = E, Q, W, Q, Q, R, Q, E, Q, E, R, E, E, W, W, R, W, W
 
 [Build]
-items = cube_health, cube_attack, cube_combined, cube_passive
+items = core_armor, star_bastion_plate, star_bastion_aegis, core_boots, star_regolith_boots, star_moon_carapace
 
 [Combo Hold]
 trigger = distance <= 200 && self.healthPercent <= 60 && cooldownR <= 0

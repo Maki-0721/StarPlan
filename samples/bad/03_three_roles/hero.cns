@@ -1,0 +1,15 @@
+[Role]
+role = mage, support, fighter
+
+[Info]
+format = 1
+id = bad_three_roles
+name = 三个定位坏包
+
+[Stats]
+maxHealth = 620
+physicalAttack = 58
+moveSpeed = 340
+
+[Growth]
+maxHealth = 88

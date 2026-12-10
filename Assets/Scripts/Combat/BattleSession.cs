@@ -138,6 +138,7 @@ namespace StarPlan
             AdvanceAreas();
             MoveActors();
             ExecuteEffects();
+            ApplyGearFollowUps();
             ResolvePackets();
             CommitVariables();
             CheckCrystals();
@@ -223,18 +224,20 @@ namespace StarPlan
         {
             var source = command.Actor;
             var frame = Frame(source);
-            if (frame == null || frame.Health <= 0 || source.Action != null || frame.Has("airborne")) return;
-            if (!forcedAttack && TauntTarget(source, frame) != null) return;
+            if (frame == null || frame.Health <= 0) return;
             var gear = command.Gear;
             if (gear != null ? !gear.Equipped || source.ItemCooldown(gear) > 0 : source.Cooldown(command.Slot) > 0) return;
             bool attack = command.Slot == BattleActor.AttackSlot;
+            bool wardAttack = attack && command.Target?.Kind == BattleUnitKind.Ward;
+            if (wardAttack && source.Kind != BattleUnitKind.Hero) return;
             var skill = gear?.Item.Active ?? (attack ? source.Attack : source.Skill(command.Slot));
             if (!attack && skill == null) return;
-            bool controlled = frame.Has("stun") || !attack && frame.Has("silence");
-            if (controlled && (attack || !skill.CastWhileControlled)) return;
+            bool canCastWhileControlled = !attack && skill.CastWhileControlled;
+            if (!canCastWhileControlled && (source.Action != null || frame.Has("airborne") || frame.Has("stun") ||
+                !attack && frame.Has("silence") || !forcedAttack && TauntTarget(source, frame) != null)) return;
 
-            BattleTarget relationship = skill?.Target ?? BattleTarget.Enemy;
-            BattleUnitType types = skill?.UnitTypes ?? BattleUnitType.All;
+            BattleTarget relationship = wardAttack ? BattleTarget.Enemy : skill?.Target ?? BattleTarget.Enemy;
+            BattleUnitType types = wardAttack ? BattleUnitType.Ward : skill?.UnitTypes ?? BattleUnitType.All;
             float range = Mathf.Max(0, skill == null || attack && source.Hero == null && skill.Range <= 0
                 ? frame.Stat("attackRange") : skill.Range);
             Vector2 point = command.Point;
@@ -244,23 +247,28 @@ namespace StarPlan
                 if (attack && command.Target != null) return;
                 target = null;
             }
-            BattleAim aim = skill?.Aim ?? BattleAim.Unit;
+            BattleAim aim = wardAttack ? BattleAim.Unit : skill?.Aim ?? BattleAim.Unit;
             if (target == null && (attack || aim == BattleAim.Unit))
                 target = Closest(source, point, frame.Position, range, relationship, types);
             if ((attack || aim == BattleAim.Unit) && target == null) return;
 
             if (aim == BattleAim.Unit) point = Frame(target).Position;
             else if (aim == BattleAim.Point) point = frame.Position + Vector2.ClampMagnitude(point - frame.Position, range);
-            Vector2 direction = Facing(point - frame.Position, frame.Facing);
+            Vector2 direction = aim == BattleAim.None ? source.Facing : Facing(point - frame.Position, frame.Facing);
             int rank = gear == null ? source.SkillRank(command.Slot) : 1;
+            if (skill != null && rank <= 0) return; // 还没学的技能（0 级）放不出来。
             if (skill == null)
             {
                 float speed = frame.Stat("attackSpeed");
                 if (speed <= 0 || !AllowsDamage(source, target)) return;
                 SetCooldown(source, command.Slot, 1 / speed);
                 if (!source.IsStructure) source.Facing = direction;
-                AddPacket(source, target, null, frame.Stat("physicalAttack"), "physical", false);
-                EmitHit(source, target, null, Frame(target).Position);
+                if (wardAttack) HitWard(source, target, null);
+                else
+                {
+                    AddPacket(source, target, null, frame.Stat("physicalAttack"), "physical", false, basic: true);
+                    EmitHit(source, target, null, Frame(target).Position);
+                }
                 Play(source, target, frame.Position, "attack", null, AttackWindupSound(source));
                 return;
             }
@@ -268,6 +276,8 @@ namespace StarPlan
             var definitions = gear?.Item.Battle ?? (attack ? source.AttackBook ?? source.Book : source.SkillBook(command.Slot));
             if (!TryState(definitions, skill.State, out var definition)) return;
             var run = Run(source, definition, skill, target, point, direction, rank, false, gear, definitions: definitions);
+            run.WardAttack = wardAttack;
+            run.ActionSlot = command.Slot;
             if (skill.Condition != null && skill.Condition.Evaluate(key => Resolve(key, run, source, target, point, 0),
                 () => BadNumber(source, null)) == 0) return;
             float cost = Mathf.Max(0, skill.CostAt(rank));
@@ -281,7 +291,10 @@ namespace StarPlan
                 float baseSpeed = source.BaseStats.TryGetValue("attackSpeed", out float original) ? original : 1;
                 cooldown = cooldown > 0 ? cooldown * baseSpeed / speed : 1 / speed;
             }
+            else if (gear == null && source.Kind == BattleUnitKind.Hero)
+                cooldown = BattleActor.ReduceSkillCooldown(cooldown, frame.Stat("cooldownReduction"));
             source.Mana -= cost;
+            if (!attack && gear == null) ArmSpellblade(source);
             if (gear == null) SetCooldown(source, command.Slot, cooldown);
             else
             {
@@ -289,7 +302,8 @@ namespace StarPlan
                 itemUses.Add(new BattleItemUse(source, gear.Slot, gear.Item));
             }
             if (!source.IsStructure) source.Facing = direction;
-            source.Action = run;
+            if (source.Action == null) source.Action = run;
+            else source.TimedRuns.Add(run);
             string windup = attack && !definition.Effects.Any(effect => effect.Type == BattleEffectType.Projectile ||
                 effect.Type == BattleEffectType.Play && effect.Sound != null) ? AttackWindupSound(source) : null;
             Play(source, target, frame.Position, definition.Anim, null, windup);
@@ -370,6 +384,8 @@ namespace StarPlan
         void Prepare(BattleEffect effect, BattleRun run, Signal signal, bool direct = false)
         {
             if (run == null || Frame(run.Source) == null || run.GearPassive && !run.Gear.Equipped) return;
+            if (run.WardAttack && effect.Type != BattleEffectType.Projectile && effect.Type != BattleEffectType.Damage &&
+                effect.Type != BattleEffectType.Play) return;
 
             // Linked callbacks run for each contact or area pulse. An authored repeat can throttle them by target.
             bool track = !direct || effect.Repeat > 0;
@@ -420,6 +436,7 @@ namespace StarPlan
 
         BattleActor Recipient(BattleEffect effect, BattleRun run, BattleActor target)
         {
+            if (run.WardAttack && target == run.Target) return target;
             if (effect.Type == BattleEffectType.SetVar && BattleActor.Names.Equals(effect.Text("on"), "target"))
                 return target;
             var explicitTarget = effect.Target;
@@ -447,7 +464,7 @@ namespace StarPlan
             if (name.StartsWith("self.", StringComparison.OrdinalIgnoreCase)) return owner?.Read(name.Substring(5), source.Id) ?? 0;
             if (name.StartsWith("target.", StringComparison.OrdinalIgnoreCase)) return other?.Read(name.Substring(7), source.Id) ?? 0;
             if (name.StartsWith("skillRank", StringComparison.OrdinalIgnoreCase))
-                return name.Length == 9 ? run.Rank : owner?.SkillRank(name.Substring(9)) ?? 0;
+                return name.Length == 9 ? run?.Rank ?? 1 : owner?.SkillRank(name.Substring(9)) ?? 0;
             if (name.StartsWith("cooldown", StringComparison.OrdinalIgnoreCase) && name.Length > 8)
             {
                 string slot = name.Substring(8);
@@ -456,7 +473,7 @@ namespace StarPlan
             }
             switch (name.ToLowerInvariant())
             {
-                case "time": return (Tick - run.Started) * TickSeconds;
+                case "time": return run == null ? 0 : (Tick - run.Started) * TickSeconds;
                 case "distance": return owner == null ? 0 : Vector2.Distance(owner.Position, other?.Position ?? point);
                 case "damagedealt": return damage;
                 case "behind": return owner != null && other != null &&
@@ -569,6 +586,7 @@ namespace StarPlan
                 case BattleUnitKind.Minion: return BattleUnitType.Minion;
                 case BattleUnitKind.Monster: return BattleUnitType.Monster;
                 case BattleUnitKind.Summon: return BattleUnitType.Summon;
+                case BattleUnitKind.Ward: return BattleUnitType.Ward;
                 default: return BattleUnitType.Structure;
             }
         }

@@ -51,15 +51,21 @@ namespace StarPlan
         public BattleFeedbackKind Kind { get; }
         public float Amount { get; }
         public Vector2 Position { get; }
+        public bool Critical { get; }
+        public ShopItem Equipment { get; }
+        internal BattleRun Attribution { get; }
 
         internal BattleHealthFeedback(BattleActor source, BattleActor recipient, BattleFeedbackKind kind,
-            float amount, Vector2 position)
+            float amount, Vector2 position, BattleRun attribution = null, bool critical = false, ShopItem equipment = null)
         {
             Source = source;
             Recipient = recipient;
             Kind = kind;
             Amount = amount;
             Position = position;
+            Attribution = attribution;
+            Critical = critical;
+            Equipment = equipment;
         }
     }
 
@@ -67,6 +73,7 @@ namespace StarPlan
     {
         public BattleActor Victim { get; }
         public BattleActor Killer { get; }
+        internal IReadOnlyList<BattleActor> Assistants { get; set; } = System.Array.Empty<BattleActor>();
 
         internal BattleDeathEvent(BattleActor victim, BattleActor killer)
         {

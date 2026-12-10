@@ -1,0 +1,9 @@
+[Stats]
+physicalAttack = 20
+
+[Info]
+format = 1
+id = test_bad_cycle
+name = 循环的方块装备
+price = 500
+recipe = test_bad_cycle

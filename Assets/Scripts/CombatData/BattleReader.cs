@@ -21,7 +21,7 @@ namespace StarPlan
             "maxHealth", "maxMana", "physicalAttack", "magicAttack", "moveSpeed", "attackSpeed", "attackRange",
             "armor", "magicResist", "healthRegen", "manaRegen", "physicalPenetration", "magicPenetration",
             "armorPen", "armorPenPercent", "magicPen", "magicPenPercent", "criticalChance", "criticalDamage",
-            "cooldownReduction", "lifeSteal", "damageTaken", "outgoingDamage", "physicalDamageTaken", "magicDamageTaken", "minHealth"
+            "cooldownReduction", "lifeSteal", "spellVamp", "damageTaken", "outgoingDamage", "physicalDamageTaken", "magicDamageTaken", "minHealth"
         };
         static readonly HashSet<string> Statuses = new HashSet<string>(Names)
         {

@@ -1,0 +1,9 @@
+[Stats]
+moveSpeed = 20
+
+[Info]
+icon = icon.png
+format = 1
+id = core_boots
+name = 踏辉靴
+price = 180

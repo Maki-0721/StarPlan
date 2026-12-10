@@ -1,0 +1,9 @@
+[Stats]
+maxHealth = 150
+
+[Info]
+format = 1
+id = test_bad_missing_part
+name = 缺件的方块装备
+price = 500
+recipe = unavailable_part

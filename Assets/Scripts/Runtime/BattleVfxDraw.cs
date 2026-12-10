@@ -7,6 +7,61 @@ namespace StarPlan
     {
         static readonly Rect FullUv = new Rect(0, 0, 1, 1);
         static readonly Vector3 Up = Vector3.up;
+        static readonly Color TeleportOrigin = new Color32(106, 190, 255, 255);
+        static readonly Color TeleportDestination = new Color32(255, 191, 101, 255);
+
+        int DrawTeleport(MatchSession match, float fraction)
+        {
+            var caster = match.Player.Actor;
+            var anchor = match.TeleportAnchor;
+            if (anchor != null)
+            {
+                float seconds = (match.Battle.Tick + fraction) * BattleSession.TickSeconds;
+                float charge = Mathf.SmoothStep(.42f, 1f, match.TeleportProgress * 6);
+                int origin = DrawTeleportColumn(caster, caster, TeleportOrigin, 5.5f, 1.18f, seconds, charge) ? 1 : 0;
+                int destination = DrawTeleportColumn(caster, anchor, TeleportDestination, 7.1f, 1.48f, seconds, charge) ? 1 : 0;
+                return origin + destination;
+            }
+
+            if (match.LastTeleportArrival is { } arrival)
+            {
+                float phase = (match.Battle.Tick - arrival.Tick + fraction) * BattleSession.TickSeconds / .5f;
+                if (phase < 1 && trial.IsEffectVisible(caster, arrival.Position))
+                {
+                    var foot = world.GroundPoint(arrival.Position) + Up * .08f;
+                    if (InView(foot))
+                    {
+                        Flat(Mask.Shock, null, foot, 1.05f + phase * 2.1f, phase * 95,
+                            Alpha(TeleportDestination, (1 - phase) * .86f));
+                        Billboard(Layer(Mask.Flare), foot + Up * .72f, .90f + phase * .35f, 0,
+                            Alpha(Color.Lerp(TeleportDestination, Color.white, .6f), (1 - phase) * .74f), FrameUv(phase));
+                    }
+                }
+            }
+            return 0;
+        }
+
+        bool DrawTeleportColumn(BattleActor caster, BattleActor endpoint, Color tint,
+            float height, float radius, float seconds, float charge)
+        {
+            if (!endpoint.Alive || !trial.Visible(endpoint) || !trial.IsEffectVisible(caster, endpoint.Position))
+                return false;
+            var point = trial.TryReadoutPoints(endpoint, out var feet, out _) ? TrainingWorld.PackPoint(feet) : endpoint.Position;
+            var foot = world.GroundPoint(point) + Up * .08f;
+            var top = foot + Up * (height * Mathf.Lerp(.64f, 1, charge));
+            if (!InView(foot) && !InView(top)) return false;
+
+            float light = charge * (.86f + .12f * Mathf.Sin(seconds * 7));
+            Color core = Alpha(Color.Lerp(tint, Color.white, .68f), light);
+            var pillar = Layer(Mask.Pillar);
+            Ribbon(pillar, foot, top, radius * .64f, Alpha(tint, light * .76f), false, true);
+            Ribbon(pillar, foot, top, radius * .19f, core, false, true);
+            Flat(Mask.Rune, null, foot, radius, seconds * 78, Alpha(tint, light * .86f));
+            Flat(Mask.Ring, null, foot + Up * .012f, radius * .71f, -seconds * 45, Alpha(core, .73f));
+            Flat(Mask.Glow, null, foot - Up * .015f, radius * 1.23f, 0, Alpha(tint, light * .34f));
+            Orbit(foot + Up * .56f, radius * .76f, seconds * 3, 5, .095f, Alpha(core, .78f), .36f);
+            return true;
+        }
 
         void Draw(Effect effect, Vector3 at, float elapsed, float phase, bool persistent)
         {
@@ -23,7 +78,7 @@ namespace StarPlan
             switch (effect.Kind)
             {
                 case Kind.Projectile:
-                    Projectile(effect, at + Up * .62f, elapsed, tint, core);
+                    Projectile(effect, at + Up * .62f, elapsed, tint, core, persistent);
                     break;
                 case Kind.Slash:
                     Slash(effect, at - Up * .18f, radius, phase, tint, core);
@@ -76,16 +131,22 @@ namespace StarPlan
             }
         }
 
-        void Projectile(Effect effect, Vector3 at, float elapsed, Color tint, Color core)
+        void Projectile(Effect effect, Vector3 at, float elapsed, Color tint, Color core, bool flying)
         {
             var spec = effect.Spec;
             float scale = spec.Scale;
             float width = Metres(spec.Width, Mathf.Max(.22f, effect.Width * .64f)) * scale;
             float length = Metres(spec.TrailLength, 1.95f) * scale;
+            if (flying)
+            {
+                Vector3 launch = effect.LaunchPosition + effect.LaunchOffset + Up * .62f;
+                // A new trail starts at its launch socket and grows as the projectile flies.
+                length = Mathf.Min(length, Mathf.Max(0, Vector3.Dot(at - launch, effect.Direction)));
+            }
             Vector3 tail = at - effect.Direction * length;
             Ribbon(Layer(Mask.Beam), tail, at, width * .78f, Alpha(tint, .57f), false);
             Ribbon(Layer(Mask.Beam), Vector3.Lerp(tail, at, .22f), at, width * .22f, core, false);
-            int stars = Count(spec, 5);
+            int stars = Mathf.Min(Count(spec, 5), Mathf.CeilToInt(length / Mathf.Max(.08f, width * .6f)));
             for (int i = 0; i < stars; i++)
             {
                 float offset = (i + 1f) / (stars + 1) * length;

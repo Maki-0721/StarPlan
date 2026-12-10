@@ -1,0 +1,21 @@
+[Stats]
+magicAttack = 46
+manaRegen = 1.6
+cooldownReduction = 9
+
+[Info]
+icon = icon.png
+format = 1
+id = star_mirrorblade
+name = 照影短锋
+price = 850
+tier = complete
+recipe = star_echo_focus, star_sundial_shard
+desc = 咒刃：施放技能后的 4 秒内，下次普攻命中战斗单位时附加 22 + 30% 法强的法术伤害。触发冷却 2.5 秒。同名被动不叠加。
+
+[Proc]
+kind = spellblade
+damage = magic
+amount = 22 + 0.30 * self.magicAttack
+cooldown = 2.5
+window = 4

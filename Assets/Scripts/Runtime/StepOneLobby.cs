@@ -21,6 +21,7 @@ namespace StarPlan
         readonly Button reload;
         readonly Button dummyApply;
         readonly Button openShop;
+        readonly Text shopCaption;
         readonly InputField dummyHealth;
         readonly InputField dummyArmor;
         readonly InputField dummyResistance;
@@ -91,7 +92,8 @@ namespace StarPlan
                 }
                 configure(new DummySettings(health, armor, resist));
             }, primary: true);
-            openShop = MakeButton(panel, "商店（B）", .567f, .29f, .733f, .62f, shop, sound: null);
+            openShop = MakeButton(panel, "商店", .567f, .29f, .733f, .62f, shop, sound: null);
+            shopCaption = openShop.GetComponentInChildren<Text>();
             reload = MakeButton(panel, "重新读取（F5）", .765f, .29f, .983f, .62f, reread);
             training.gameObject.SetActive(false);
         }
@@ -129,6 +131,7 @@ namespace StarPlan
         internal void ShowTraining(string name, string map)
         {
             trainingCaption.text = name + "  /  " + map;
+            shopCaption.text = "商店（" + DesktopOptions.Label(GameplayBinding.Shop) + "）";
             home.Show(false);
             training.gameObject.SetActive(true);
         }

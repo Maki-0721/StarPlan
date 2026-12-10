@@ -38,7 +38,7 @@ namespace StarPlan
             internal IReadOnlyDictionary<string, string> AnimationNames;
             internal string WeaponNode;
             internal bool Moving;
-            internal bool Defeated, Remembered;
+            internal bool Defeated, Remembered, Dashing, ForcedMotion;
             internal float ReadoutHeight;
             internal UnitModelMotion ModelMotion;
             internal Quaternion ModelRestRotation;
@@ -83,13 +83,15 @@ namespace StarPlan
         BattleVfxRig playerRig;
         BattleActor highlighted;
         float playerLiftFrom, playerLiftTo;
-        bool disposed;
+        int playerRelocationVersion;
+        bool playerDashing, disposed;
 
         internal BattleSession Session { get; }
         internal BattleActor Player { get; }
         internal BattleActor Dummy { get; }
         internal ShopInventory Inventory { get; }
         internal DummySettings Settings { get; private set; }
+        internal int TeleportColumnsInView => effects.TeleportColumnsInView;
 
         BattleTrial(TrainingWorld world, HeroPack hero, SkinPack skin, StarAudio audio, Camera audioCamera)
         {
@@ -232,13 +234,15 @@ namespace StarPlan
 
         internal void InstallInventory() => Session.SyncEquipment(Player, Inventory.Slots);
 
-        internal BattleActor PickTarget(Camera camera, Vector2 pointer, Vector2 ground, bool enemiesOnly)
+        internal BattleActor PickTarget(Camera camera, Vector2 pointer, Vector2 ground, bool enemiesOnly,
+            Predicate<BattleActor> filter = null)
         {
             BattleActor picked = null;
             float closest = float.PositiveInfinity;
             foreach (var actor in Session.Actors)
             {
-                if (!Pickable(actor, enemiesOnly) || !TryActorPoints(actor, false, out var feet, out var head)) continue;
+                if (!Pickable(actor, enemiesOnly) || filter?.Invoke(actor) == false ||
+                    !TryActorPoints(actor, false, out var feet, out var head)) continue;
                 Vector3 lower = camera.WorldToScreenPoint(feet);
                 Vector3 upper = camera.WorldToScreenPoint(head);
                 if (lower.z <= 0 || upper.z <= 0) continue;
@@ -256,7 +260,7 @@ namespace StarPlan
             closest = TargetRadius * TargetRadius;
             foreach (var actor in Session.Actors)
             {
-                if (!Pickable(actor, enemiesOnly)) continue;
+                if (!Pickable(actor, enemiesOnly) || filter?.Invoke(actor) == false) continue;
                 float distance = (actor.Position - ground).sqrMagnitude;
                 if (distance >= closest) continue;
                 picked = actor;
@@ -325,6 +329,7 @@ namespace StarPlan
             BattleUnitKind.Tower => 3.25f,
             BattleUnitKind.Crystal => 2.6f,
             BattleUnitKind.Hero => 2.15f,
+            BattleUnitKind.Ward => .94f,
             _ => .98f
         };
 
@@ -347,9 +352,16 @@ namespace StarPlan
 
         internal void SyncPresentation()
         {
+            int relocationVersion = match?.RelocationVersion ?? 0;
+            bool relocated = relocationVersion != playerRelocationVersion;
+            playerRelocationVersion = relocationVersion;
             playerLiftFrom = playerLiftTo;
             playerLiftTo = Player.VisualHeight * .01f;
-            world.TrackPlayer(Player.Position, Player.Facing, Player.Alive, Player.Form);
+            if (relocated) playerLiftFrom = playerLiftTo;
+            bool dashing = Player.DashDistance > 0;
+            bool forcedMotion = playerDashing || dashing || playerLiftFrom > 0 || playerLiftTo > 0;
+            playerDashing = dashing;
+            world.TrackPlayer(Player.Position, Player.Facing, Player.Alive, Player.Form, forcedMotion, relocated);
             world.ApplyModelStates(Player.ModelStates);
             ghosts.Apply(Player, world.Player);
             if (match == null)
@@ -405,7 +417,7 @@ namespace StarPlan
                     bool aiming = aim.sqrMagnitude > .0001f;
                     visual.Root.rotation = TrainingWorld.RenderHeading(visual.Root.rotation,
                         aiming ? aim : visual.Facing, aiming);
-                    visual.Motion?.Move(visual.Form, visual.Speed);
+                    visual.Motion?.Move(visual.Form, visual.Speed, visual.ForcedMotion);
                 }
                 if (visual.Model && visual.ModelMotion.Enabled) AnimateModel(visual);
                 visual.Motion?.RenderAccessories();
@@ -414,7 +426,7 @@ namespace StarPlan
             foreach (var pulse in pulses)
                 if (pulse.Line.enabled && (Time.time >= pulse.Ends || !IsEffectVisible(pulse.Owner, pulse.Position)))
                     pulse.Line.enabled = false;
-            effects.Render(view, fraction);
+            effects.Render(view, fraction, match);
         }
 
         static void AnimateModel(UnitView visual)
@@ -500,6 +512,7 @@ namespace StarPlan
                     if (path != null) body.SetActive(false);
                     body.transform.localPosition = Vector3.up * (shape == PrimitiveType.Cylinder ? size.y : size.y * .5f);
                     body.transform.localScale = size;
+                    if (actor.Kind == BattleUnitKind.Ward) AddWardCrystal(node, primitiveScale);
                     visual = new UnitView
                     {
                         Root = node, Body = body.transform, From = at, To = at, Facing = actor.Facing,
@@ -531,6 +544,9 @@ namespace StarPlan
                 if (visual.ModelNodes?.Apply(actor.ModelStates) == true)
                     MeasureUnit(actor, visual);
                 visual.Speed = TrainingWorld.PlanarSpeed(visual.To - visual.From);
+                bool dashing = actor.DashDistance > 0;
+                visual.ForcedMotion = dashing || (!reset && visual.Dashing) || actor.VisualHeight > 0;
+                visual.Dashing = dashing;
                 visual.Moving = visual.Speed > .035f;
                 visual.Form = actor.Form;
                 visual.Facing = actor.Facing;
@@ -568,7 +584,7 @@ namespace StarPlan
 
         void ColorModel(BattleActor actor, bool dummy, out PrimitiveType shape, out Material material, out Vector3 size)
         {
-            shape = dummy || actor.Kind == BattleUnitKind.Tower || actor.Kind == BattleUnitKind.Monster
+            shape = dummy || actor.Kind is BattleUnitKind.Tower or BattleUnitKind.Monster or BattleUnitKind.Ward
                 ? PrimitiveType.Cylinder : PrimitiveType.Cube;
             material = dummy ? wood : actor.Kind == BattleUnitKind.Monster ? worldUnit :
                 match != null && actor.Team != Player.Team ? enemy : minion;
@@ -577,9 +593,19 @@ namespace StarPlan
                 BattleUnitKind.Tower => new Vector3(.9f, 1.45f, .9f),
                 BattleUnitKind.Crystal => new Vector3(1.7f, 2.2f, 1.7f),
                 BattleUnitKind.Monster => new Vector3(.74f, .66f, .74f),
+                BattleUnitKind.Ward => new Vector3(.54f, .14f, .54f),
                 BattleUnitKind.Hero => dummy ? new Vector3(.65f, .72f, .65f) : new Vector3(.9f, 1.12f, .9f),
                 _ => Vector3.one * .72f
             };
+        }
+
+        void AddWardCrystal(Transform parent, float scale)
+        {
+            var gem = Shape(PrimitiveType.Cube, parent, worldUnit).transform;
+            gem.name = "Ward crystal";
+            gem.localPosition = Vector3.up * (.59f * scale);
+            gem.localRotation = Quaternion.Euler(0, 45f, 45f);
+            gem.localScale = new Vector3(.38f, .38f, .29f) * scale;
         }
 
         async Task LoadUnitModelAsync(BattleActor actor, UnitView visual, string path, string package, float scale, float yaw, float width,
@@ -629,7 +655,8 @@ namespace StarPlan
                 appearance = null;
                 body.gameObject.SetActive(true);
                 visual.Body.gameObject.SetActive(false);
-                if (body.gameObject.activeInHierarchy && actor.Alive) visual.Motion.Move(actor.Form, visual.Speed);
+                if (body.gameObject.activeInHierarchy && actor.Alive)
+                    visual.Motion.Move(actor.Form, visual.Speed, visual.ForcedMotion);
                 MeasureUnit(actor, visual);
                 ready = true;
             }

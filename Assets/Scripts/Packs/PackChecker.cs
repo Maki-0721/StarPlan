@@ -167,9 +167,12 @@ namespace StarPlan
                 Find("layout.cns") != null || Find("mode.cns") != null || Find("equip.cns") != null && character.Config == null)
                 scope = directory;
 
+            // packs\templates 是给玩家复制的样板，不会被游戏读取：equip.cns 按通用装备查字段，
+            // 地图和装备只查字段不试加载（样板里的配方材料、塔兵野怪单位本来就不在这个文件夹）。
+            bool templates = Names.Equals(Path.GetFileName(directory), "templates");
             foreach (var item in documents)
             {
-                string kind = Kind(item.Path, character.Config != null, flatEquipment);
+                string kind = Kind(item.Path, character.Config != null && !templates, flatEquipment);
                 switch (kind)
                 {
                     case "hero":
@@ -189,6 +192,7 @@ namespace StarPlan
             foreach (var main in MainFiles)
             {
                 if (flatEquipment || main.Kind == PackKind.Equipment && ownsEquipment) continue;
+                if (templates && main.Kind != PackKind.Hero) continue;
                 if (Find(main.Name) == null) continue;
                 CheckLoad(directory, prefix, main.Name, main.Kind, Path.GetFileName(directory));
             }

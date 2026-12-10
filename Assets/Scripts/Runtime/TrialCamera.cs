@@ -74,6 +74,18 @@ namespace StarPlan
             }
             Vector3 eye = center + Vector3.up * LookHeight + view * Vector3.back * currentDistance;
             camera.transform.SetPositionAndRotation(eye, view);
+            CoverViewWithShadows();
+        }
+
+        // 阴影范围跟镜头走：画质里的固定阴影距离（高 40 米）比镜头看到的最远地面近，
+        // 画面远的那半没有阴影，分界线会随镜头移动。这里按画面上沿那条视线落到地面的深度来定阴影距离。
+        void CoverViewWithShadows()
+        {
+            if (QualitySettings.shadows == ShadowQuality.Disable) return;
+            float halfFov = camera.fieldOfView * .5f;
+            float height = currentDistance * Mathf.Sin(Pitch * Mathf.Deg2Rad) + LookHeight;
+            float farDepth = height / Mathf.Sin((Pitch - halfFov) * Mathf.Deg2Rad) * Mathf.Cos(halfFov * Mathf.Deg2Rad);
+            QualitySettings.shadowDistance = farDepth + 8f;
         }
 
         internal Vector2 ToGroundDirection(Vector2 screenDirection) =>

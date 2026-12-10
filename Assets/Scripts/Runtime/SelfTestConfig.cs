@@ -17,6 +17,8 @@ namespace StarPlan
         internal string RunDirectory { get; }
         internal string StateDirectory { get; }
         internal string LocalPacks { get; }
+        internal bool MotionAudit => Array.IndexOf(Arguments, "--selftest-motion") >= 0;
+        internal bool SkinAudit => Array.IndexOf(Arguments, "--selftest-skins") >= 0;
 
         SelfTestConfig()
         {

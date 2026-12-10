@@ -13,13 +13,14 @@ state = Lamplight
 material = painted
 scale = 1.84
 yaw = 90
+weaponNode = LanternCore
 
 [Animation]
 skill1 = raiseheal
 skill2 = lightward
 skill3 = groundlight
 skill4 = massrevive
-attack = cast
+attack = lanternbolt
 
 [Stats]
 maxHealth = 620

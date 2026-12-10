@@ -19,7 +19,7 @@ skill1 = fastdash
 skill2 = veil
 skill3 = backstab
 skill4 = executecut
-attack = slash
+attack = daggercut
 
 [Stats]
 maxHealth = 625

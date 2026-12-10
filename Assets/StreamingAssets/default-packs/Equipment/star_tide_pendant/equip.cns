@@ -1,0 +1,21 @@
+[Stats]
+maxMana = 115
+manaRegen = 2.1
+magicResist = 21
+healthRegen = 2.1
+
+[Info]
+icon = icon.png
+format = 1
+id = star_tide_pendant
+name = 蓄潮星坠
+price = 815
+tier = complete
+recipe = star_tide_vial, star_moon_weave
+desc = 战法：法力护罩吸收所受伤害的 20%，每吸收 1 点消耗 1.35 法力，保留至少 25% 最大法力。普攻与技能造成的实际伤害有 5% 转为法力。同名被动不叠加。
+
+[ManaGuard]
+absorb = 20
+reserve = 25
+conversion = 1.35
+returnRate = 5

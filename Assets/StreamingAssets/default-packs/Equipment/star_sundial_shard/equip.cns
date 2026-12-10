@@ -1,0 +1,13 @@
+[Stats]
+magicAttack = 17
+manaRegen = 1.4
+cooldownReduction = 7
+
+[Info]
+icon = icon.png
+format = 1
+id = star_sundial_shard
+name = 曜时芯
+price = 385
+tier = component
+recipe = core_magic_power, core_mana_regen

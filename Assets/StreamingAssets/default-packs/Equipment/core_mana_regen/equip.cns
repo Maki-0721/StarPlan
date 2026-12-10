@@ -1,0 +1,9 @@
+[Stats]
+manaRegen = 1.2
+
+[Info]
+icon = icon.png
+format = 1
+id = core_mana_regen
+name = 汐环
+price = 150

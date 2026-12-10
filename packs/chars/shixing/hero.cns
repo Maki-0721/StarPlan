@@ -38,8 +38,8 @@ manaRegen = 0.43
 [Model]
 material = painted
 scale = 1.88
-yaw = 90
-portraitYaw = 180
+yaw = 270
+portraitYaw = 0
 weaponNode = L_Hand
 
 [Animation]

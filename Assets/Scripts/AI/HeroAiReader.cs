@@ -36,6 +36,13 @@ namespace StarPlan
 
             var skills = Actions(document.Get("SkillOrder", "order"), false);
             var combos = new List<HeroAiCombo>();
+            var useWhen = new Dictionary<string, BattleExpression>(Names);
+            foreach (string slot in Slots)
+            {
+                var field = document.Get("UseWhen", slot);
+                if (ReadCondition(field, "技能使用条件无效，已忽略该条件：", out var condition) && condition != null)
+                    useWhen.Add(slot, condition);
+            }
             HeroAiSupport support = null;
             var supportSlot = document.Get("Support", "slot");
             if (Slots.Contains(supportSlot.Value ?? ""))
@@ -51,16 +58,7 @@ namespace StarPlan
                 var steps = Actions(document.Get(section.Name, "use"), true);
                 if (steps.Count == 0) continue;
                 var condition = document.Get(section.Name, "trigger");
-                BattleExpression trigger = null;
-                if (!string.IsNullOrWhiteSpace(condition.Value))
-                {
-                    try { trigger = BattleExpression.Parse(condition.Value); }
-                    catch (FormatException error)
-                    {
-                        warn(document, condition.Line, "连招条件无效，已忽略该连招：" + error.Message);
-                        continue;
-                    }
-                }
+                if (!ReadCondition(condition, "连招条件无效，已忽略该连招：", out var trigger)) continue;
                 var flank = document.Get(section.Name, "flankStatus");
                 string flankStatus = null;
                 if (steps.Contains("flank"))
@@ -85,7 +83,20 @@ namespace StarPlan
                 Number("Strategy", "helpLane", 100) ?? defaults.HelpLane, Number("Strategy", "helpRange"),
                 Number("Strategy", "farm", 100) ?? defaults.Farm, Number("Strategy", "push", 100) ?? defaults.Push,
                 Number("Strategy", "objective", 100) ?? defaults.Objective, document.Find("Build") != null,
-                ShopReader.Recommendations(document), skills, combos.AsReadOnly(), support);
+                ShopReader.Recommendations(document), skills, combos.AsReadOnly(), support, useWhen);
+
+            bool ReadCondition(CnsDocument.Field field, string message, out BattleExpression expression)
+            {
+                expression = null;
+                if (string.IsNullOrWhiteSpace(field.Value)) return true;
+                try { expression = BattleExpression.Parse(field.Value); }
+                catch (FormatException error)
+                {
+                    warn(document, field.Line, message + error.Message);
+                    return false;
+                }
+                return true;
+            }
 
             float? Number(string group, string key, float limit = float.PositiveInfinity)
             {

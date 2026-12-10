@@ -1,0 +1,14 @@
+[Stats]
+magicAttack = 44
+healthRegen = 1.7
+spellVamp = 10
+
+[Info]
+icon = icon.png
+format = 1
+id = star_cinder_chalice
+name = 燃星杯
+price = 825
+tier = complete
+recipe = star_ember_drop, star_echo_focus
+desc = 技能造成伤害时，按实际伤害回复自身生命。

@@ -49,6 +49,7 @@ namespace StarPlan
         internal readonly Vector2 Spawn;
         internal readonly MatchBot Bot;
         internal float RespawnAt = float.PositiveInfinity;
+        internal float LastHeroClash = float.NegativeInfinity;
         internal double GoldCarry;
 
         internal MatchPlayer(MatchPlayerSelection selection, BattleActor actor, Vector2 spawn, string route,
@@ -126,6 +127,10 @@ namespace StarPlan
                 Vector2 facing = (bases[1 - selection.Team] - spawn).normalized;
                 if (facing.sqrMagnitude > 0) actor.Facing = facing;
                 var player = new MatchPlayer(selection, actor, spawn, seat?.Route, Shop, WholeGold(rules.StartGold), difficulty);
+                // 开局 QWER 都是 0 级，1 级给 1 个技能点，只能先学一个技能。
+                foreach (string skillSlot in LevelledSlots)
+                    if (actor.Skill(skillSlot) != null) actor.SetSkillRank(skillSlot, 0);
+                player.SkillPoints = 1;
                 roster.Add(player);
                 participants.Add(actor, player);
                 if (player.IsPlayer && Player == null) Player = player;
@@ -178,11 +183,26 @@ namespace StarPlan
             return true;
         }
 
-        public bool TryLevelSkill(MatchPlayer player, string slot)
+        internal static readonly string[] LevelledSlots = { "Q", "W", "E", "R" };
+        public const int SkillMaxRank = 5, UltimateMaxRank = 3;
+
+        // 加点规则：普通技能最高 5 级，学第 N 级要英雄等级 2N−1（1、3、5、7、9）；
+        // 大招 R 最高 3 级，要 6、11、16 级。
+        public static int RequiredLevel(string slot, int nextRank) =>
+            slot == "R" ? 1 + 5 * nextRank : 2 * nextRank - 1;
+
+        public bool CanLevelSkill(MatchPlayer player, string slot)
         {
             if (player == null || !participants.ContainsKey(player.Actor) || player.SkillPoints <= 0 ||
                 string.IsNullOrWhiteSpace(slot) || player.Actor.Skill(slot) == null || Result != BattleResult.None)
                 return false;
+            int next = player.Actor.SkillRank(slot) + 1;
+            return next <= (slot == "R" ? UltimateMaxRank : SkillMaxRank) && player.Level >= RequiredLevel(slot, next);
+        }
+
+        public bool TryLevelSkill(MatchPlayer player, string slot)
+        {
+            if (!CanLevelSkill(player, slot)) return false;
             player.Actor.SetSkillRank(slot, player.Actor.SkillRank(slot) + 1);
             player.SkillPoints--;
             return true;
@@ -211,6 +231,7 @@ namespace StarPlan
         public void Step()
         {
             if (Result != BattleResult.None) return;
+            AdvanceWards();
             float next = (Battle.Tick + 1) * BattleSession.TickSeconds;
             AdvancePlayers(next);
             AdvanceWaves(next);
@@ -220,8 +241,10 @@ namespace StarPlan
             foreach (var unit in units.Values) if (unit.Actor.Alive) UpdateUnit(unit, next);
             foreach (var player in roster) if (player.Actor.Alive) player.Bot?.Tick(this, player);
             Battle.Step();
+            CaptureDeathRecap();
             ReadItemUses();
             RecordDamage();
+            UpdateTeamFight();
             RecordDeaths();
             CheckModeVictory();
             RemoveDeadFieldUnits();

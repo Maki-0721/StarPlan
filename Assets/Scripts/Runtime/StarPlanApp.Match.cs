@@ -20,7 +20,7 @@ namespace StarPlan
         void InitializeMatch()
         {
             matchView = new MatchView(transform, lobby.UiFont, () => { matchView.CloseMenu(); }, Surrender, LevelSkill,
-                portraits, SaveDesktopSettings);
+                portraits, SaveDesktopSettings, ToggleMatchShop);
             matchShop = new MatchShopView(matchView.ShopRoot, () => matchShop.Close(),
                 BuyMatchItem, SellMatchItem, () => match?.CanShop(match.Player) == true);
         }
@@ -49,7 +49,8 @@ namespace StarPlan
         }
 
         void DrawDraft() => matchView.ShowDraft(map, draft, difficulty, RandomPick ? Array.Empty<string>() : MatchDraft.EligibleSeats(map, hero),
-            OpenDraft, option => { difficulty = option; DrawDraft(); }, () => _ = OpenMatchAsync(), ReturnFromMatch, skin);
+            OpenDraft, option => { difficulty = option; DrawDraft(); }, () => _ = OpenMatchAsync(), ReturnFromMatch, skin,
+            (slot, id) => { DesktopOptions.ChooseSummoner(slot, id); DrawDraft(); });
 
         async Task OpenMatchAsync()
         {
@@ -88,6 +89,7 @@ namespace StarPlan
                         pick.IsPlayer ? skin : null, pick.IsPlayer)).ToArray();
                 match = new MatchSession(map, catalog.Current.Shop, lineup, difficulty,
                     world.MoveActor, nav.Next, world.ClearSight, message => Debug.LogWarning("[StarPlan] " + message), mode: activeMode);
+                match.EquipSummoners(DesktopOptions.SummonerAt(0), DesktopOptions.SummonerAt(1));
                 trial = new BattleTrial(world, match, sceneAudio, view);
                 matchView.Loading("正在准备兵线和野怪模型", .93f);
                 await trial.PreloadMatchModelsAsync();
@@ -100,8 +102,8 @@ namespace StarPlan
                 matchView.Loading("载入完成", 1f);
                 await Task.Yield();
                 matchView.StartBattle(match, world, FocusFromMinimap,
-                    point => { if (CanIssueCommands()) orders.Ground(point); });
-                await sceneAudio.SetMusic(true, map.MusicPath);
+                    point => { if (CanIssueCommands()) { match.CancelTravel(); orders.Ground(point); } });
+                sceneAudio.BeginBattleMusic(map.Match.Wave != null, map.MusicPath);
                 for (int seconds = 3; seconds > 0; seconds--)
                 {
                     matchView.ShowCountdown(seconds);
@@ -109,6 +111,7 @@ namespace StarPlan
                     if (!this) return;
                 }
                 matchView.ShowCountdown(0);
+                if (match.HasSpawnedWave) sceneAudio.PlayFirstWaveMusic();
                 _ = HideStartCueAsync(match);
                 Debug.Log($"[StarPlan] Match started, map={map.Id}, seats={lineup.Length}, difficulty={difficulty}");
             }
@@ -134,14 +137,18 @@ namespace StarPlan
             if (this && match == started) matchView.HideCountdown();
         }
 
-        bool CanIssueCommands() => match != null && !working && !matchView.EscapeOpen && !matchView.ScoreOpen && !matchShop.IsOpen;
+        bool CanIssueCommands() => match != null && !working && !matchView.EscapeOpen &&
+            !matchView.ScoreOpen && !matchView.DeathRecapOpen && !matchShop.IsOpen;
 
         void UpdateMatch()
         {
             matchView.Tick();
+            RefreshWardHud();
             if (matchView.HandleSettingsCapture()) return;
             if (DesktopOptions.Pressed(GameplayBinding.Menu))
             {
+                if (matchView.CloseDeathRecap()) return;
+                if (CancelWardPlacement()) return;
                 CancelPendingCast();
                 matchCameraEdge.Stop();
                 if (matchShop.IsOpen) matchShop.Close();
@@ -156,17 +163,17 @@ namespace StarPlan
                 return;
             }
 
-            matchView.ShowScore(Input.GetKey(KeyCode.Tab) && !matchView.EscapeOpen && !matchShop.IsOpen);
-            if (matchView.EscapeOpen || matchView.ScoreOpen)
+            matchView.ShowScore(Input.GetKey(KeyCode.Tab) && !matchView.EscapeOpen &&
+                !matchView.DeathRecapOpen && !matchShop.IsOpen);
+            if (matchView.EscapeOpen || matchView.ScoreOpen || matchView.DeathRecapOpen)
             {
+                CancelWardPlacement();
                 CancelPendingCast();
                 matchCameraEdge.Stop();
                 return;
             }
             if (DesktopOptions.Pressed(GameplayBinding.Shop) && !matchShop.Searching)
             {
-                CancelPendingCast();
-                matchCameraEdge.Stop();
                 ToggleMatchShop();
                 return;
             }
@@ -183,17 +190,45 @@ namespace StarPlan
                 Direction(KeyCode.UpArrow) - Direction(KeyCode.DownArrow)));
             bool pointerOnUi = EventSystem.current && EventSystem.current.IsPointerOverGameObject();
             if (!pointerOnUi && Input.mouseScrollDelta.y != 0) world.Zoom(Input.mouseScrollDelta.y);
+            if (move.sqrMagnitude > .0001f || !pointerOnUi && Input.GetMouseButtonDown(1)) match.CancelTravel();
+            if (DesktopOptions.Pressed(GameplayBinding.Recall))
+            {
+                CancelPendingCast();
+                CancelWardPlacement();
+                if (match.BeginRecall())
+                {
+                    orders.Clear();
+                    move = Vector2.zero;
+                    rightGesture = false;
+                }
+            }
+            if (UpdateWardInput(pointerOnUi)) return;
             if (!UpdateAbilities(match.Battle, match.Player.Actor, pointerOnUi)) HandleRightButton(pointerOnUi);
         }
 
         void StepMatch()
         {
             var player = match.Player.Actor;
-            match.Battle.QueueMove(player, CanIssueCommands() ? orders.Movement(trial, move, match.NextPath) : Vector2.zero);
+            bool wasAlive = player.Alive;
+            string summonerResult = match.ApplySummoner(world.IsStandable);
+            if (summonerResult != null) matchView.ShowSummonerFeedback(summonerResult);
+            match.Battle.QueueMove(player, CanIssueCommands() && !match.Traveling ?
+                orders.Movement(trial, move, match.NextPath) : Vector2.zero);
             int level = match.Player.Level;
+            bool hadWave = match.HasSpawnedWave;
             match.Step();
+            if (!hadWave && match.HasSpawnedWave && match.Result == BattleResult.None)
+                sceneAudio.PlayFirstWaveMusic();
+            if (match.Result == BattleResult.None) sceneAudio.SetTeamFight(match.TeamFight);
+            deathView.SetDead(!player.Alive);
+            if (match.AdvanceTravel(world.IsStandable))
+            {
+                RefollowCamera();
+                trial.PlayAt("respawn", player);
+            }
             if (match.Player.Level > level) trial.PlayAt("level_up", player);
             matchView.CollectEvents();
+            if (wasAlive != player.Alive) matchView.Tick(true);
             trial.SyncPresentation();
             readouts.Collect();
             if (matchShop.IsOpen) matchShop.RefreshGold();
@@ -203,6 +238,11 @@ namespace StarPlan
         void ToggleMatchShop()
         {
             if (matchShop.IsOpen) { matchShop.Close(); return; }
+            if (!CanIssueCommands()) return;
+            CancelPendingCast();
+            CancelWardPlacement();
+            matchCameraEdge.Stop();
+            matchView.HideStats();
             orders.Clear();
             move = Vector2.zero;
             matchShop.Open(catalog.Current.Shop, match.Player.Hero, match.Player.Inventory);
@@ -242,6 +282,8 @@ namespace StarPlan
             var result = match;
             if (result == null) return;
             match = null;
+            sceneAudio.StopMusic();
+            matchView.CloseDeathRecap();
             matchShop.Close();
             matchView.ShowResult(result, ReturnFromMatch);
             DisposeTrial();
@@ -250,7 +292,8 @@ namespace StarPlan
 
         void ReturnFromMatch()
         {
-            _ = sceneAudio.SetMusic(false);
+            _ = sceneAudio.SetSelectionMusic(); // 结算后回到选人大厅
+            matchView.CloseDeathRecap();
             matchView.Hide();
             draft = null;
             lobby.Back();

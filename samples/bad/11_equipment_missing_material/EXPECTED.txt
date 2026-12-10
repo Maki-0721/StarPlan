@@ -1,0 +1,1 @@
+应指出 test_bad_missing_part 缺少 unavailable_part。该装备不进商店。

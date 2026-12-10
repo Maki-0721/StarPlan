@@ -1,0 +1,14 @@
+[Stats]
+magicAttack = 15
+healthRegen = 1.1
+spellVamp = 4
+
+[Info]
+icon = icon.png
+format = 1
+id = star_ember_drop
+name = 燃露坠晶
+price = 370
+tier = component
+recipe = core_magic_power, core_health_regen
+desc = 技能造成伤害时，按实际伤害回复自身生命。

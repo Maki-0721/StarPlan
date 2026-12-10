@@ -53,59 +53,67 @@ namespace StarPlan
 
         internal static CnsDocument Read(string path, string file, Action<PackReadException> recover = null)
         {
+            using (var reader = new StreamReader(path, new UTF8Encoding(false, true), false))
+                return Read(reader, file, recover);
+        }
+
+        internal static CnsDocument ReadText(string text, string file)
+        {
+            using (var reader = new StringReader(text)) return Read(reader, file, null);
+        }
+
+        static CnsDocument Read(TextReader reader, string file, Action<PackReadException> recover)
+        {
             var document = new CnsDocument(file);
             int lineNumber = 0;
             Section current = null;
             try
             {
-                using (var reader = new StreamReader(path, new UTF8Encoding(false, true), false))
+                string line;
+                while ((line = reader.ReadLine()) != null)
                 {
-                    string line;
-                    while ((line = reader.ReadLine()) != null)
+                    lineNumber++;
+                    if (lineNumber == 1) line = line.TrimStart('\uFEFF');
+                    int comment = line.IndexOf(';');
+                    if (comment >= 0 && current != null && IsCoordinateList(current, line, comment))
+                        comment = line.IndexOf(";;", StringComparison.Ordinal);
+                    if (comment >= 0) line = line.Substring(0, comment);
+                    line = line.Trim();
+                    if (line.Length == 0) continue;
+
+                    if (line[0] == '[')
                     {
-                        lineNumber++;
-                        if (lineNumber == 1) line = line.TrimStart('\uFEFF');
-                        int comment = line.IndexOf(';');
-                        if (comment >= 0 && current != null && IsCoordinateList(current, line, comment))
-                            comment = line.IndexOf(";;", StringComparison.Ordinal);
-                        if (comment >= 0) line = line.Substring(0, comment);
-                        line = line.Trim();
-                        if (line.Length == 0) continue;
-
-                        if (line[0] == '[')
+                        if (line[line.Length - 1] != ']')
                         {
-                            if (line[line.Length - 1] != ']')
-                            {
-                                Reject("段名缺少右方括号");
-                                current = null;
-                                continue;
-                            }
-                            string name = line.Substring(1, line.Length - 2).Trim();
-                            if (name.Length == 0)
-                            {
-                                Reject("段名为空");
-                                current = null;
-                                continue;
-                            }
-                            if (!document.sections.TryGetValue(name, out current))
-                            {
-                                current = new Section(name, lineNumber);
-                                document.sections.Add(name, current);
-                                document.order.Add(current);
-                            }
+                            Reject("段名缺少右方括号");
+                            current = null;
                             continue;
                         }
-
-                        int equals = line.IndexOf('=');
-                        if (current == null || equals < 1)
+                        string name = line.Substring(1, line.Length - 2).Trim();
+                        if (name.Length == 0)
                         {
-                            Reject("应在段内写成 名称 = 值");
+                            Reject("段名为空");
+                            current = null;
                             continue;
                         }
-                        string key = line.Substring(0, equals).Trim();
-                        string value = line.Substring(equals + 1).Trim();
-                        current.Fields[key] = new Field(value, lineNumber);
+                        if (!document.sections.TryGetValue(name, out current))
+                        {
+                            current = new Section(name, lineNumber);
+                            document.sections.Add(name, current);
+                            document.order.Add(current);
+                        }
+                        continue;
                     }
+
+                    int equals = line.IndexOf('=');
+                    if (current == null || equals < 1)
+                    {
+                        Reject("应在段内写成 名称 = 值");
+                        continue;
+                    }
+                    string key = line.Substring(0, equals).Trim();
+                    string value = line.Substring(equals + 1).Trim();
+                    current.Fields[key] = new Field(value, lineNumber);
                 }
             }
             catch (DecoderFallbackException)

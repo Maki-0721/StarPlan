@@ -40,6 +40,8 @@ namespace StarPlan
 
         public int Gold { get; private set; }
         public IReadOnlyList<ShopSlot> Slots { get; }
+        // 玩家在商店里设定的目标装备；HUD 据此提示下一件该买什么。买到手后自动清除。
+        public ShopItem Target { get; set; }
 
         public ShopInventory(ShopCatalog catalog, string heroId, int gold = 0)
         {
@@ -62,6 +64,51 @@ namespace StarPlan
                 slots[index] = current != null && PackFiles.NameComparer.Equals(current.Key, previous.Item.Key)
                     ? new ShopSlot(current, Math.Min(previous.Count, current.Stack))
                     : null;
+            }
+            var target = Target == null ? null : catalog.Find(Target.Key, heroId);
+            Target = target != null && PackFiles.NameComparer.Equals(target.Key, Target.Key) ? target : null;
+        }
+
+        public bool Holds(ShopItem item)
+        {
+            foreach (var slot in slots)
+                if (slot != null && PackFiles.NameComparer.Equals(slot.Item.Key, item.Key)) return true;
+            return false;
+        }
+
+        // 朝目标装备的下一步：目标本身买得起就买目标；否则按配方从左到右，跳过背包里已有的材料，
+        // 找第一件现在就买得起的材料，买不起就往它的下级找。一件都买不起时返回最先缺的那件，CanBuy 为 false。
+        public (ShopItem Item, ShopQuote Quote) NextTargetStep()
+        {
+            if (Target == null) return (null, null);
+            var targetQuote = Quote(Target);
+            if (targetQuote.CanBuy || targetQuote.Reason != "金币不足") return (Target, targetQuote);
+            var owned = new Dictionary<string, int>(PackFiles.NameComparer);
+            foreach (var slot in slots)
+                if (slot != null) owned[slot.Item.Key] = (owned.TryGetValue(slot.Item.Key, out int held) ? held : 0) + slot.Count;
+            (ShopItem Item, ShopQuote Quote) firstMissing = (null, null);
+            var found = Search(Target, 0);
+            return found.Item != null ? found : firstMissing.Item != null ? firstMissing : (Target, targetQuote);
+
+            (ShopItem Item, ShopQuote Quote) Search(ShopItem item, int depth)
+            {
+                if (depth > 8) return (null, null);
+                foreach (string key in item.Recipe)
+                {
+                    if (owned.TryGetValue(key, out int count) && count > 0)
+                    {
+                        owned[key] = count - 1;
+                        continue;
+                    }
+                    var part = catalog.Find(key, heroId);
+                    if (part == null) continue;
+                    var quote = Quote(part);
+                    if (quote.CanBuy) return (part, quote);
+                    var deeper = Search(part, depth + 1);
+                    if (deeper.Item != null) return deeper;
+                    if (firstMissing.Item == null && part.Recipe.Count == 0) firstMissing = (part, quote);
+                }
+                return (null, null);
             }
         }
 

@@ -1,0 +1,9 @@
+[Stats]
+physicalAttack = 7
+
+[Info]
+icon = icon.png
+format = 1
+id = core_attack
+name = 锋芒碎片
+price = 160

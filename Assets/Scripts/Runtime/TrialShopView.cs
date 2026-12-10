@@ -29,7 +29,10 @@ namespace StarPlan
         readonly Text costs;
         readonly Button buy;
         readonly Button sell;
-        readonly Button[] bag = new Button[6];
+        readonly Button[] bag = new Button[ShopInventory.SlotCount];
+        readonly Text[] bagCaptions = new Text[ShopInventory.SlotCount];
+        readonly RawImage[] bagIcons = new RawImage[ShopInventory.SlotCount];
+        readonly string[] bagIconPaths = new string[ShopInventory.SlotCount];
         readonly Dictionary<string, Task<Texture2D>> itemIcons = new Dictionary<string, Task<Texture2D>>(StringComparer.Ordinal);
         readonly Action<ShopItem> buyItem;
         readonly Action<int> sellItem;
@@ -70,7 +73,7 @@ namespace StarPlan
             gold = Label(panel, "", 21, .383f, .907f, .645f, .975f);
             gold.color = StarTheme.Gold;
             if (topUp != null) MakeButton(panel, "加 10000 金币", .628f, .908f, .814f, .974f, topUp);
-            MakeButton(panel, "关闭（B）", .828f, .908f, .973f, .974f, close, sound: null);
+            MakeButton(panel, "关闭", .828f, .908f, .973f, .974f, close, sound: null);
 
             categories = Scroll(panel, "Shop categories", .024f, .234f, .201f, .863f);
             items = Scroll(panel, "Shop items", .216f, .234f, .584f, .771f);
@@ -105,6 +108,12 @@ namespace StarPlan
                     PopulateBag();
                     ShowDetails();
                 });
+                bagCaptions[i] = bag[i].GetComponentInChildren<Text>();
+                var artwork = Box((RectTransform)bag[i].transform, "Equipped item artwork", 0, .5f, 0, .5f);
+                artwork.sizeDelta = new Vector2(38, 38);
+                artwork.anchoredPosition = new Vector2(27, 0);
+                bagIcons[i] = artwork.gameObject.AddComponent<RawImage>();
+                bagIcons[i].raycastTarget = bagIcons[i].enabled = false;
             }
             root.gameObject.SetActive(false);
         }
@@ -134,6 +143,7 @@ namespace StarPlan
             UiSound.SetPanel(root, false);
             Clear(items);
             rows.Clear();
+            for (int i = 0; i < bag.Length; i++) SetBagIcon(i, null);
             foreach (var icon in itemIcons.Values) _ = ReleaseIcon(icon);
             itemIcons.Clear();
         }
@@ -202,6 +212,10 @@ namespace StarPlan
                 (category == All || category == Recommended || item.Stats.ContainsKey(category)) &&
                 (query.Length == 0 || item.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
                     item.Id.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)).ToArray();
+            // 推荐保持人物包给的顺序；其余和对局商店一致：消耗品在前，再按 基础 → 进阶 → 成装、价格排。
+            if (category != Recommended)
+                matches = matches.OrderBy(item => item.Consumable ? 0 : 1).ThenBy(item => item.Tier)
+                    .ThenBy(item => item.Price).ToArray();
             string key = selected?.Key;
             selected = matches.FirstOrDefault(item => item.Key == key) ?? matches.FirstOrDefault();
             foreach (var item in matches) ItemRow(item);
@@ -216,11 +230,26 @@ namespace StarPlan
                 var slot = inventory.Slots[i];
                 bag[i].interactable = slot != null;
                 if (slot == null && selectedSlot == i) selectedSlot = -1;
-                bag[i].GetComponentInChildren<Text>().text = slot == null ? $"{i + 1}  空" :
+                SetBagIcon(i, slot?.Item.Active?.IconPath ?? slot?.Item.IconPath);
+                bagCaptions[i].text = slot == null ? $"{i + 1}  空" :
                     $"{i + 1}  {slot.Item.Name}" + (slot.Count > 1 ? $" ×{slot.Count}" : "") +
                     (slot.Item.Active != null ? "\n主动" : "");
                 bag[i].targetGraphic.color = selectedSlot == i ? SelectedColor : ButtonColor;
             }
+        }
+
+        void SetBagIcon(int index, string path)
+        {
+            if (bagIconPaths[index] == path) return;
+            bagIconPaths[index] = path;
+            var artwork = bagIcons[index];
+            artwork.texture = null;
+            artwork.enabled = false;
+            bagCaptions[index].rectTransform.offsetMin = path == null ? Vector2.zero : new Vector2(50, 0);
+            if (path == null) return;
+            var loading = LoadItemIcon(path);
+            _ = SetItemIcon(loading, artwork, null, () => bagIconPaths[index] == path &&
+                itemIcons.TryGetValue(path, out var current) && current == loading);
         }
 
         void ShowDetails()
@@ -234,16 +263,25 @@ namespace StarPlan
             }
             else
             {
-                var lines = new List<string>();
+                var lines = new List<string> { TierLabel(selected) };
                 foreach (var stat in selected.Stats)
-                    lines.Add($"{ShopCatalog.StatName(stat.Key)} {stat.Value.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture)}");
+                    lines.Add($"{ShopCatalog.StatName(stat.Key)} {stat.Value.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture)}" +
+                        (ShopCatalog.IsPercentStat(stat.Key) ? "%" : ""));
+                bool passive = selected.Passives.Count != 0 || selected.Proc != null || selected.ManaGuard != null;
+                string summary = selected.Description?.Trim();
+                if (!string.IsNullOrEmpty(summary))
+                {
+                    var (heading, body) = MatchShopView.SplitDescription(summary, passive);
+                    if (heading != null) lines.Add(heading);
+                    lines.Add(MatchShopView.KeepTogether(body));
+                }
+                else if (passive) lines.Add("拥有被动效果");
                 if (selected.Recipe.Count != 0)
                 {
                     lines.Add("合成树");
-                    AddRecipe(lines, selected, 0);
+                    AddRecipe(lines, selected, 0, Owned());
                 }
                 if (!string.IsNullOrEmpty(selected.OwnerId)) lines.Add("当前人物专属");
-                if (selected.Passives.Count != 0) lines.Add("拥有被动效果");
                 if (selected.Active != null) lines.Add("主动 · 用对应装备格数字键");
                 if (selected.Stack > 1) lines.Add("最大叠放 " + selected.Stack);
                 var quote = inventory.Quote(selected);
@@ -260,18 +298,36 @@ namespace StarPlan
                 "卖出 · " + Number((int)(slot.Item.Price * 7L / 10L)) + " 金币";
         }
 
-        void AddRecipe(List<string> rows, ShopItem item, int depth)
+        // 第一层材料里背包已有的标「已拥有」，和购买抵扣规则一致；已拥有的不再展开下级。
+        void AddRecipe(List<string> rows, ShopItem item, int depth, Dictionary<string, int> owned)
         {
             foreach (var pair in item.Recipe.GroupBy(id => id, PackFiles.NameComparer))
             {
                 var part = catalog.Find(pair.Key, hero.Id);
                 if (part == null) continue;
-                int count = pair.Count();
+                int count = pair.Count(), have = 0;
+                if (depth == 0 && owned.TryGetValue(part.Key, out int available))
+                {
+                    have = Math.Min(count, available);
+                    owned[part.Key] = available - have;
+                }
+                string mark = have == 0 ? "" : have == count ? "　已拥有" : "　已有 " + have + "/" + count;
                 rows.Add(new string('　', depth) + "└ " + part.Name + (count > 1 ? " ×" + count : "") +
-                    "　" + Number(part.Price));
-                if (part.Recipe.Count != 0) AddRecipe(rows, part, depth + 1);
+                    "　" + Number(part.Price) + mark);
+                if (part.Recipe.Count != 0 && have < count) AddRecipe(rows, part, depth + 1, owned);
             }
         }
+
+        Dictionary<string, int> Owned()
+        {
+            var owned = new Dictionary<string, int>(PackFiles.NameComparer);
+            foreach (var slot in inventory.Slots)
+                if (slot != null) owned[slot.Item.Key] = (owned.TryGetValue(slot.Item.Key, out int held) ? held : 0) + slot.Count;
+            return owned;
+        }
+
+        static string TierLabel(ShopItem item) => item.Consumable ? "消耗品" :
+            item.Tier switch { ShopTier.Complete => "成装", ShopTier.Component => "进阶装备", _ => "基础装备" };
 
         void SelectItem(ShopItem item)
         {
@@ -315,7 +371,8 @@ namespace StarPlan
             caption.offsetMin = new Vector2(43, 0);
             caption.offsetMax = new Vector2(-3, 0);
 
-            var price = Label(surface, Number(item.Price) + " 金币", 16, .60f, 0, 1, 1, TextAnchor.MiddleRight);
+            string tier = item.Consumable ? "消耗" : item.Tier switch { ShopTier.Complete => "成装", ShopTier.Component => "进阶", _ => "基础" };
+            var price = Label(surface, tier + " · " + Number(item.Price) + " 金币", 16, .60f, 0, 1, 1, TextAnchor.MiddleRight);
             price.name = "Item price";
             price.color = StarTheme.Gold;
             price.rectTransform.offsetMax = new Vector2(-10, 0);
@@ -338,20 +395,24 @@ namespace StarPlan
             fallback.color = StarTheme.Title;
             StarTheme.Image(Box(badge, "Gold icon ring", 0, 0, 1, 1), "skill_ring");
 
-            if (item.IconPath == null) return;
-            if (!itemIcons.TryGetValue(item.IconPath, out var loading))
-                itemIcons.Add(item.IconPath, loading = StarHeroPreview.ReadImage(item.IconPath));
-            _ = SetItemIcon(loading, art, fallback);
+            if (item.IconPath != null) _ = SetItemIcon(LoadItemIcon(item.IconPath), art, fallback);
         }
 
-        static async Task SetItemIcon(Task<Texture2D> loading, RawImage art, Text fallback)
+        Task<Texture2D> LoadItemIcon(string path)
+        {
+            if (!itemIcons.TryGetValue(path, out var loading))
+                itemIcons.Add(path, loading = StarHeroPreview.ReadImage(path));
+            return loading;
+        }
+
+        static async Task SetItemIcon(Task<Texture2D> loading, RawImage art, Text fallback, Func<bool> current = null)
         {
             var texture = await loading;
-            if (!texture || !art || !art.gameObject.activeInHierarchy) return;
+            if (!texture || !art || !art.gameObject.activeInHierarchy || current?.Invoke() == false) return;
             art.texture = texture;
             art.uvRect = StarHeroPreview.CenterCrop(texture, 1);
             art.enabled = true;
-            fallback.enabled = false;
+            if (fallback) fallback.enabled = false;
         }
 
         static async Task ReleaseIcon(Task<Texture2D> loading)
@@ -397,6 +458,7 @@ namespace StarPlan
             scroll.viewport = viewport;
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 70; // 默认 1，滚轮几乎不动；一格约两行。
             return content;
         }
 

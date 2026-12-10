@@ -19,7 +19,7 @@ namespace StarPlan
             HeroId = hero;
             SkinId = skin;
             this.automatic = automatic;
-            UseSplash = useSplash;
+            UseSplash = automatic || useSplash;
         }
 
         internal static StarBackgroundChoice Load(string path)
@@ -28,13 +28,19 @@ namespace StarPlan
             try
             {
                 string[] lines = File.ReadAllLines(path);
-                return lines.Length == 0 || string.IsNullOrWhiteSpace(lines[0]) ? Nebula :
-                    new StarBackgroundChoice(lines[0], lines.Length > 1 && lines[1].Length > 0 ? lines[1] : null,
-                        useSplash: lines.Length > 2 && lines[2] == "splash");
+                if (lines.Length == 0) return Automatic;
+                string hero = lines[0].Trim();
+                string skin = lines.Length > 1 ? lines[1].Trim() : "";
+                string style = lines.Length > 2 ? lines[2].Trim() : "";
+                if (hero.Length == 0) return skin.Length == 0 && style.Length == 0 ? Nebula : Automatic;
+                bool useSplash = string.Equals(style, "splash", StringComparison.OrdinalIgnoreCase);
+                return style.Length == 0 || useSplash
+                    ? new StarBackgroundChoice(hero, skin.Length == 0 ? null : skin, useSplash: useSplash)
+                    : Automatic;
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
-                return Nebula;
+                return Automatic;
             }
         }
 
@@ -61,15 +67,28 @@ namespace StarPlan
             return choice;
         }
 
+        internal bool UsesSplashFor(HeroPack hero, SkinPack skin) =>
+            UseSplash && (!automatic || hero?.SplashFor(skin) != null);
+
         internal bool TryResolve(PackSnapshot snapshot, out HeroPack hero, out SkinPack skin)
         {
             if (automatic)
             {
-                hero = snapshot?.Heroes.FirstOrDefault(item => item.ModelPath != null);
+                hero = snapshot?.Heroes.FirstOrDefault(item => item.SplashPath != null);
                 skin = null;
+                if (hero != null) return true;
+                hero = snapshot?.Heroes.FirstOrDefault(item => item.Skins.Any(variant => variant.SplashPath != null));
+                if (hero != null)
+                {
+                    skin = hero.Skins.First(variant => variant.SplashPath != null);
+                    return true;
+                }
+                hero = snapshot?.Heroes.FirstOrDefault(item => item.ModelPath != null);
                 if (hero != null) return true;
                 hero = snapshot?.Heroes.FirstOrDefault(item => item.Skins.Any(variant => !variant.Cube && variant.ModelPath != null));
                 skin = hero?.Skins.First(variant => !variant.Cube && variant.ModelPath != null);
+                if (hero != null) return true;
+                hero = snapshot?.Heroes.FirstOrDefault();
                 return hero != null;
             }
             hero = snapshot?.Heroes.FirstOrDefault(item => PackFiles.NameComparer.Equals(item.Id, HeroId));

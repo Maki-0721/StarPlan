@@ -9,7 +9,7 @@ namespace StarPlan
     {
         SkillQ, SkillW, SkillE, SkillR, Summoner1, Summoner2,
         Item1, Item2, Item3, Item4, Item5, Item6,
-        Shop, Stats, CameraLock, CameraFollow, Menu
+        Shop, Stats, CameraLock, CameraFollow, Menu, Recall, Ward
     }
 
     internal static class GameplayBindings
@@ -18,14 +18,14 @@ namespace StarPlan
         {
             KeyCode.Q, KeyCode.W, KeyCode.E, KeyCode.R, KeyCode.D, KeyCode.F,
             KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4, KeyCode.Alpha5, KeyCode.Alpha6,
-            KeyCode.B, KeyCode.C, KeyCode.Y, KeyCode.Space, KeyCode.Escape
+            KeyCode.P, KeyCode.C, KeyCode.Y, KeyCode.Space, KeyCode.Escape, KeyCode.B, KeyCode.T
         };
 
         static readonly string[] ActionNames =
         {
             "技能 Q", "技能 W", "技能 E", "技能 R", "召唤师技能 1", "召唤师技能 2",
             "装备 1", "装备 2", "装备 3", "装备 4", "装备 5", "装备 6",
-            "商店", "属性页", "镜头锁定", "镜头回到自身", "对局菜单"
+            "商店", "属性页", "镜头锁定", "镜头回到自身", "对局菜单", "回城", "侦查眼"
         };
 
         static readonly Dictionary<KeyCode, string> FixedActions = new Dictionary<KeyCode, string>
@@ -44,13 +44,38 @@ namespace StarPlan
         internal static GameplayBinding Skill(int index) => GameplayBinding.SkillQ + index;
         internal static GameplayBinding Item(int index) => GameplayBinding.Item1 + index;
 
-        internal static KeyCode[] Normalize(KeyCode[] keys)
+        internal static KeyCode[] Normalize(KeyCode[] keys, out bool migrated)
         {
-            if (keys == null || keys.Length != Count) return Defaults();
+            migrated = false;
+            int recall = (int)GameplayBinding.Recall;
+            if (keys == null || keys.Length < recall || keys.Length > Count) return Defaults();
             var used = new HashSet<KeyCode>();
             foreach (var key in keys)
                 if (!IsKeyboardKey(key) || FixedActions.ContainsKey(key) || !used.Add(key)) return Defaults();
-            return keys;
+            if (keys.Length == Count) return keys;
+
+            var updated = new KeyCode[Count];
+            keys.CopyTo(updated, 0);
+            if (keys.Length == recall)
+            {
+                int shop = (int)GameplayBinding.Shop;
+                if (updated[shop] == KeyCode.B)
+                {
+                    updated[shop] = TakeUnused(used, KeyCode.P, KeyCode.O);
+                    used.Remove(KeyCode.B);
+                }
+                updated[recall] = TakeUnused(used, KeyCode.B, KeyCode.H);
+            }
+            updated[(int)GameplayBinding.Ward] = TakeUnused(used, KeyCode.T, KeyCode.U);
+            migrated = true;
+            return updated;
+        }
+
+        static KeyCode TakeUnused(HashSet<KeyCode> used, KeyCode preferred, KeyCode alternate)
+        {
+            if (used.Add(preferred)) return preferred;
+            if (used.Add(alternate)) return alternate;
+            return KeyboardKeys.First(key => key >= KeyCode.A && key <= KeyCode.Z && used.Add(key));
         }
 
         internal static bool TryChange(KeyCode[] keys, int action, KeyCode next, out string error)

@@ -13,6 +13,8 @@ namespace StarPlan
         float nextWave = float.PositiveInfinity;
         int waveNumber;
 
+        internal bool HasSpawnedWave { get; private set; }
+
         public MatchUnit UnitFor(BattleActor actor) => TryGetUnit(actor, out var unit) ? unit : null;
         public float PlacementYaw(BattleActor actor) =>
             actor != null && units.TryGetValue(actor, out var unit) ? unit.Yaw : 0;
@@ -103,6 +105,7 @@ namespace StarPlan
                         float side = ownAdvance ? 0 : (normalIndex++ - (normalCount - 1) * .5f) * wave.Spacing * 100;
                         Vector2 start = LaneSpawn(lane, team, ahead, side, out int waypoint, out Vector2 facing);
                         var unit = Spawn(spec, BattleUnitKind.Minion, team, start, 0, spec.Id);
+                        HasSpawnedWave = true;
                         unit.Lane = lane;
                         unit.LaneIndex = waypoint;
                         unit.Actor.Facing = facing;
@@ -427,6 +430,7 @@ namespace StarPlan
 
         bool AllowsTarget(BattleActor source, BattleActor target)
         {
+            if (target?.Kind == BattleUnitKind.Ward) return source?.Kind == BattleUnitKind.Hero && source.Team != target.Team;
             if (source == null || target == null || source.Team == target.Team) return true;
             if (target.Kind == BattleUnitKind.Crystal &&
                 placedTowers.Any(unit => unit.Tower.GuardsCrystal && unit.Actor.Team == target.Team && unit.Actor.Alive)) return false;

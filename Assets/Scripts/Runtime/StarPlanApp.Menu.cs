@@ -66,20 +66,19 @@ namespace StarPlan
             finally { SetWorking(false); }
         }
 
-        void RefreshMainMenu(PackSnapshot latest, bool readSucceeded = false)
+        void RefreshMainMenu(PackSnapshot latest)
         {
             mainMenu.SetSource(lobby.PathText);
             mainMenu.ShowModes(latest.Modes);
             mainMenu.ShowLog(notes, readSummary);
-            RefreshMenuBackground(latest, readSucceeded);
+            RefreshMenuBackground(latest);
         }
 
-        void RefreshMenuBackground(PackSnapshot latest, bool readSucceeded)
+        void RefreshMenuBackground(PackSnapshot latest)
         {
-            bool resolved = menuBackground.TryResolve(latest, out var character, out var variant);
-            if (readSucceeded && !resolved && !string.IsNullOrEmpty(menuBackground.HeroId))
-                RememberMenuBackground(null, null);
-            mainMenu.SetBackground(resolved ? character : null, resolved ? variant : null, menuBackground.UseSplash);
+            // A source switch can temporarily remove the chosen skin or hero from the catalogue.
+            menuBackground.TryResolve(latest, out var character, out var variant);
+            mainMenu.SetBackground(character, variant, menuBackground.UsesSplashFor(character, variant));
         }
 
         void OpenMode(ModePack mode)
@@ -92,6 +91,7 @@ namespace StarPlan
             lobby.SetMode(mode?.Name ?? "竞技场", RandomPick);
             lobby.Back();
             ShowCatalog(catalog.Current);
+            _ = sceneAudio.SetSelectionMusic(); // 进选人大厅换选人音乐
         }
 
         void OpenHeroes()
@@ -146,6 +146,7 @@ namespace StarPlan
             activeMode = null;
             mainMenu.Show(true);
             mainMenu.SetSource(lobby.PathText);
+            _ = sceneAudio.SetMusic(false); // 回主菜单换回大厅音乐
         }
 
         bool HandleOuterMenu()

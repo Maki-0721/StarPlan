@@ -1,0 +1,48 @@
+{
+  "model": "Stable Audio 3 Medium",
+  "page": "https://huggingface.co/stabilityai/stable-audio-3-medium",
+  "license": "Stability AI Community License",
+  "sampler": {
+    "name": "lcm",
+    "scheduler": "simple",
+    "steps": 8,
+    "cfg": 1.0
+  },
+  "tracks": {
+    "match_opening": {
+      "takes": [
+        {
+          "prompt": "Dark orchestral video game battle opening, starts with quiet sustained string tremolo, then low strings and big drums build up, then full orchestra with brass, timpani, taiko drums and cymbal crashes, then calms down to sustained strings and fades out",
+          "seed": 201,
+          "seconds": 72
+        }
+      ],
+      "post": "统一响度"
+    },
+    "match": {
+      "takes": [
+        {
+          "prompt": "Solo piano, calm classical background music for a video game, simple gentle melody, moderate tempo, quiet and plain, only piano, no other instruments, ends softly",
+          "seed": 101,
+          "seconds": 120
+        },
+        {
+          "prompt": "Solo piano piece in classical style, light and relaxed, simple repeating melody with left hand arpeggios, steady tempo, background music, only piano, ends with a soft chord",
+          "seed": 102,
+          "seconds": 120
+        }
+      ],
+      "post": "两段钢琴曲相接，每段后留一段静音，统一响度"
+    },
+    "teamfight": {
+      "takes": [
+        {
+          "prompt": "Video game battle music, energetic orchestral with driving drums, fast 140 BPM, simple repeating strings riff and brass hits, straightforward action loop, no choir, no solo",
+          "seed": 21,
+          "seconds": 75
+        }
+      ],
+      "post": "淡入淡出，统一响度"
+    }
+  }
+}

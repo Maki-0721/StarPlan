@@ -1,0 +1,12 @@
+[Stats]
+maxHealth = 125
+magicAttack = 16
+
+[Info]
+icon = icon.png
+format = 1
+id = star_lantern_sigil
+name = 巡辉铭牌
+price = 375
+tier = component
+recipe = core_health, core_magic_power

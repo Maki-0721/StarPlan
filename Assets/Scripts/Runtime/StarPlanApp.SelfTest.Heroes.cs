@@ -9,6 +9,57 @@ namespace StarPlan
 {
     internal sealed partial class StarPlanApp
     {
+        IEnumerator SelfTestPublicMatchMotion(SelfTestRun run, MapPack stage, IReadOnlyList<HeroPack> heroes)
+        {
+            var modeledHeroes = heroes.Where(character => character.ModelPath != null && character.Battle != null).ToArray();
+            run.Require(modeledHeroes.Length > 0, "公开包里有带模型和动作设置的英雄。");
+            foreach (var character in modeledHeroes)
+            {
+                yield return SelfTestEnterLobby(run);
+                yield return run.Case(character.Name + " · 正式对局", SelfTestStartMatch(run, stage, character));
+                if (match?.Player.Hero != character)
+                    throw new InvalidOperationException("没有进入 " + character.Name + " 的实际对局。");
+                yield return run.Case(character.Name + " · 对局步态", SelfTestMatchWalk(run, character.Name));
+                yield return SelfTestMatchHero(run, "公开动作");
+                Surrender();
+                ReturnFromMatch();
+                yield return null;
+            }
+        }
+
+        IEnumerator SelfTestMatchWalk(SelfTestRun run, string name)
+        {
+            var actor = trial.Player;
+            Vector2 start = actor.Position;
+            world.Zoom(8);
+            world.FocusCameraView(start, true);
+            yield return run.Pause(.3f);
+            LogAuditedMotion(name, "待机", Vector2.zero);
+            yield return run.Shot(name + " · 对局待机");
+            // The trial dummy stands on the camera-right side of the player.
+            Vector2 destination = SelfTestPracticePoint(run, start, 310, opposite: match == null);
+            yield return run.Click(SelfTestAimPixel(run, null, destination, false, false), true);
+            if (SelfTestConfig.Current?.SkinAudit == true)
+                Debug.Log($"[SkinAudit] Move at {start}, goal {destination}, speed {actor.Stat("moveSpeed")}, target {orders.Target?.Name}, order {SelfTestField<Vector2?>(orders, "destination")}");
+            yield return run.Wait(() => (actor.Position - start).sqrMagnitude > 38 * 38, "右键点地后英雄实际移动。", 4);
+            LogAuditedMotion(name, "步行", destination - actor.Position);
+            yield return run.Shot(name + " · 对局走路");
+            orders.Clear();
+        }
+
+        void LogAuditedMotion(string heroName, string phase, Vector2 heading)
+        {
+            var model = world.Player;
+            var clips = model.GetComponentsInChildren<Animation>(true)
+                .SelectMany(animation => animation.Cast<AnimationState>())
+                .Where(clip => clip.enabled)
+                .OrderByDescending(clip => clip.layer).ThenByDescending(clip => clip.weight)
+                .Take(3).Select(clip => FormattableString.Invariant($"{clip.name}@{clip.time:F3}/{clip.length:F3} w={clip.weight:F2} v={clip.speed:F2}"));
+            var facing = new Vector2(model.forward.x, model.forward.z);
+            float angle = heading.sqrMagnitude > .01f ? Vector2.Angle(facing, heading) : 0;
+            Debug.Log(FormattableString.Invariant($"[MotionAudit] {heroName} · {phase} · 第{trial.Session.Tick}拍 · 朝向差 {angle:F1}° · {string.Join(", ", clips)}"));
+        }
+
         IEnumerator SelfTestHeroes(SelfTestRun run, string scope, IReadOnlyList<HeroPack> heroes)
         {
             var maps = catalog.Current.Maps.Where(item => item.Match == null).ToArray();
@@ -34,6 +85,16 @@ namespace StarPlan
                 "当前人物和战斗实例来自已载入的正式对局");
             Vector2 home = match.Player.Spawn;
             if (!world.IsStandable(home)) home = actor.Position;
+            if (SelfTestConfig.Current?.MotionAudit == true)
+            {
+                // Keep the target out of traffic while testing the melee windup in a live match.
+                Vector2 right = world.CameraRight, up = world.CameraUp;
+                home = new[] { home, home + right * 460, home - right * 460, home + up * 460, home - up * 460 }
+                    .Where(world.IsStandable)
+                    .OrderByDescending(point => session.Actors.Where(unit => unit != actor && unit.Alive)
+                        .Select(unit => (unit.Position - point).sqrMagnitude).DefaultIfEmpty(0).Min())
+                    .DefaultIfEmpty(home).First();
+            }
             run.Require(world.IsStandable(home), "当前地图有可站立的试验位置");
 
             var ranks = new Dictionary<string, int>(actor.Ranks, PackFiles.NameComparer);
@@ -59,7 +120,26 @@ namespace StarPlan
             }
         }
 
-        IEnumerator SelfTestEnterHeroTrial(SelfTestRun run, HeroPack character, MapPack trainingMap)
+        IEnumerator SelfTestSkins(SelfTestRun run, IReadOnlyList<HeroPack> heroes)
+        {
+            var training = catalog.Current.Maps.FirstOrDefault(item => item.Match == null && item.ScenePath == null);
+            run.Require(training != null, "皮肤自检需要一张试验场地图。");
+            var characters = heroes.Where(item => item.Skins.Count > 0).ToArray();
+            run.Require(characters.Length > 0, "当前包里有带皮肤的人物。");
+            foreach (var character in characters)
+            foreach (var variant in new SkinPack[] { null }.Concat(character.Skins))
+            {
+                string title = character.Name + " · " + (variant?.Name ?? "默认皮肤");
+                yield return SelfTestEnterLobby(run);
+                yield return run.Case(title + " · 选人和皮肤", SelfTestEnterHeroTrial(run, character, training, variant));
+                if (trial?.Player.Hero != character || skin != variant) continue;
+                yield return run.Case(title + " · 走路", SelfTestMatchWalk(run, title));
+                yield return SelfTestHeroActions(run, title, trial.Dummy);
+                yield return run.Case(title + " · 回大厅", SelfTestLeaveHeroTrial(run));
+            }
+        }
+
+        IEnumerator SelfTestEnterHeroTrial(SelfTestRun run, HeroPack character, MapPack trainingMap, SkinPack variant = null)
         {
             var current = catalog.Current.Heroes;
             int index = current.TakeWhile(item => item.Id != character.Id).Count(item => item.Name == character.Name);
@@ -75,6 +155,14 @@ namespace StarPlan
             yield return run.ScrollTo(card);
             yield return run.Click(SelfTestRun.ScreenCenter(card));
             yield return run.Wait(() => hero?.Id == character.Id, "人物选中 " + character.Name);
+
+            if (SelfTestConfig.Current?.SkinAudit == true)
+            {
+                yield return SelfTestSelectCard(run, variant?.Name ?? "默认皮肤");
+                yield return run.Wait(() => skin == variant, "切换到所选皮肤。");
+                yield return run.Pause(.35f);
+                yield return run.Shot(character.Name + " · " + (variant?.Name ?? "默认皮肤") + " · 大厅");
+            }
 
             int mapIndex = catalog.Current.Maps.TakeWhile(item => item.Id != trainingMap.Id)
                 .Count(item => item.Name == trainingMap.Name);
@@ -102,6 +190,12 @@ namespace StarPlan
             var actor = trial.Player;
             var session = trial.Session;
             var home = actor.Position;
+            var head = world.Player.GetComponentsInChildren<Transform>(true).FirstOrDefault(bone =>
+                bone.name.Equals("Head", StringComparison.OrdinalIgnoreCase) ||
+                bone.name.EndsWith(":Head", StringComparison.OrdinalIgnoreCase));
+            Vector3 headForward = head ? head.InverseTransformDirection(world.Player.forward) : Vector3.zero;
+            if (SelfTestConfig.Current?.MotionAudit == true)
+                Debug.Log("[HeadAudit] " + title + " · 头骨 " + (head ? head.name : "未配置"));
             var observer = world.Root.gameObject.AddComponent<SelfTestCombatReceipt>();
             var visited = new HashSet<string>(PackFiles.NameComparer);
             while (visited.Add(SelfTestHeroForm(actor)))
@@ -114,10 +208,10 @@ namespace StarPlan
                 foreach (string missing in SkillSlots.Where(slot => actor.Skill(slot) == null))
                     run.Skip(formTitle + " · " + missing, "当前人物包未配置此技能位");
 
-                yield return run.Case(formTitle + " · 普攻", SelfTestHeroAction(run, observer, formTitle, -1, home, variables, dummy));
+                yield return run.Case(formTitle + " · 普攻", SelfTestHeroAction(run, observer, formTitle, -1, home, variables, dummy, head, headForward));
                 foreach (int index in skills.Except(switching).Concat(switching))
                     yield return run.Case(formTitle + " · " + SkillSlots[index],
-                        SelfTestHeroAction(run, observer, formTitle, index, home, variables, dummy));
+                        SelfTestHeroAction(run, observer, formTitle, index, home, variables, dummy, head, headForward));
                 if (switching.Length == 0 || trial?.Session != session) break;
             }
         }
@@ -134,7 +228,7 @@ namespace StarPlan
             string.Join("|", SkillSlots.Select(slot => actor.Skill(slot)?.Name ?? ""));
 
         IEnumerator SelfTestHeroAction(SelfTestRun run, SelfTestCombatReceipt observer, string title, int index,
-            Vector2 home, IReadOnlyDictionary<string, float> variables, BattleActor dummy)
+            Vector2 home, IReadOnlyDictionary<string, float> variables, BattleActor dummy, Transform head, Vector3 headForward)
         {
             var actor = trial.Player;
             var session = trial.Session;
@@ -178,7 +272,7 @@ namespace StarPlan
             if (!self)
             {
                 session.ResetUnit(target, aim, true);
-                target.SetHealth(target.MaxHealth * (ally ? .28f : .15f));
+                target.SetHealth(target.MaxHealth * (ally ? .28f : attack ? 1f : .15f));
             }
 
             try
@@ -202,6 +296,19 @@ namespace StarPlan
                 yield return run.Wait(() => observer.Effect, "战斗动作或效果 " + (attack ? "普攻" : slot), 5);
                 string name = attack ? "普攻" : slot;
                 string detail = string.IsNullOrWhiteSpace(skill?.DisplayName) ? name : skill.DisplayName;
+                if (head && (attack || index == 0) && world.Player.GetComponentsInChildren<Animation>(true)
+                    .SelectMany(animation => animation.Cast<AnimationState>()).Any(SelfTestIsBow))
+                {
+                    yield return new WaitForEndOfFrame();
+                    Vector3 facing = head.TransformDirection(headForward);
+                    facing.y = 0;
+                    float headAngle = Vector3.Angle(facing, world.Player.forward);
+                    Debug.Log(FormattableString.Invariant($"[SelfTest] {title} · {name} · 弓动作头身朝向差 {headAngle:F2}°"));
+                    run.Require(headAngle < 60, "水平射击时头部应朝身体前方，实测偏差 " + headAngle.ToString("F2") + "°");
+                    detail += " · 头身朝向差 " + headAngle.ToString("F2") + "°";
+                }
+                if (SelfTestConfig.Current?.MotionAudit == true)
+                    LogAuditedMotion(actor.Name, name + " " + observer.EffectDescription, self ? Vector2.zero : aim - home);
                 yield return run.Shot(title + " · " + name, detail + " · 第 " + observer.AcceptedTick + " 拍接受输入 · " + observer.EffectDescription);
             }
             finally
@@ -210,6 +317,13 @@ namespace StarPlan
                 orders.Clear();
                 if (extra) session.RemoveMapUnit(target);
             }
+        }
+
+        static bool SelfTestIsBow(AnimationState state)
+        {
+            int prefix = state.name.LastIndexOf(HumanoidMotions.ClipPrefix, StringComparison.Ordinal);
+            return state.enabled && state.weight > .5f && prefix >= 0 &&
+                HumanoidMotions.BowFor(state.name.Substring(prefix)).Valid;
         }
 
         static BattleUnitKind SelfTestPracticeKind(BattleUnitType permitted)

@@ -1,0 +1,11 @@
+[Stats]
+magicAttack = 26
+
+[Info]
+icon = icon.png
+format = 1
+id = star_echo_focus
+name = 回辉透镜
+price = 390
+tier = component
+recipe = core_magic_power, core_magic_power

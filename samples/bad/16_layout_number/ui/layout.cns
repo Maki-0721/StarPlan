@@ -1,0 +1,6 @@
+[Info]
+format = 1
+
+[Element readButton]
+x = 十二
+textColor = #E6ECF5

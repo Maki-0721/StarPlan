@@ -1,0 +1,15 @@
+[Role]
+role = fighter
+
+[Info]
+format = 999
+id = bad_unknown_format
+name = 未知格式版本坏包
+
+[Stats]
+maxHealth = 620
+physicalAttack = 58
+moveSpeed = 340
+
+[Growth]
+maxHealth = 88

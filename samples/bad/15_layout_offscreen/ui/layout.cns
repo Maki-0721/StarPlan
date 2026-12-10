@@ -1,0 +1,8 @@
+[Info]
+format = 1
+
+[Element readButton]
+anchor = bottomRight
+x = -110
+w = 18
+color = #7FB8FF

@@ -1,0 +1,18 @@
+[Info]
+format = 1
+id = random_arena
+name = 随机竞技场
+desc = 双方随机选人，先取得三次英雄击杀的队伍获胜。
+
+[Maps]
+tag = triLane
+
+[Pick]
+mode = random
+
+[Rules]
+startGold = 3000
+
+[Win]
+by = kills
+kills = 3

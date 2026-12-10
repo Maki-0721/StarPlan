@@ -1,26 +1,67 @@
-; 人物主文件模板。复制到 chars/某人物/hero.cns 后，按设计填写字段并替换定位示例。
-; 除定位外，第 1 步决定说其余字段可省并有默认值，但多数默认值的具体内容尚未给出。
+; ============================================================
+; 人物主文件模板 hero.cns（星计划 0.6.6）
+; 用法：新建 packs\chars\你的英雄ID\ 文件夹，把本文件复制进去，名字保持 hero.cns。
+;       同一个文件夹再放 skills.cns（技能）、ai.cns（人机，可省）、equip.cns（专属装备，可省）。
+; 规矩：分号 ; 后面是注释，游戏不读。距离单位是厘米（100 = 1 米），时间单位是秒。
+;       真正必填的只有 [Role] role；其它不写都有默认值（写在每行注释里）。
+; 参考：《星计划使用说明书》教程一、第 7 章。
+; ============================================================
 
-[Role] ; 必填段，必须放在最上面；没有定位会报错并不进选人。
-role = mage ; 必填。mage 是示例值。最多填两个定位，第一个是主定位。可用 marksman/fighter/mage/jungle/tank/support/assassin。
+[Role]                         ; 必填，建议放在最上面
+role = marksman                ; 定位，最多两个，第一个是主定位
+                               ; 可写 marksman 射手、mage 法师、fighter 战士、assassin 刺客、
+                               ; tank 坦克、support 辅助、jungle 打野。地图席位按定位收人
 
-[Info] ; 基本信息段；段内字段按第 1 步决定均可省，但具体缺省结果未全部说明。
-format = ; 可省；当前明确示例为 1，缺省版本值未说明；只写在主文件，不在 skills.cns/ai.cns 重复写。
-id = ; 可省但建议填写；重复时保留先读到的包，缺省 ID 如何生成待定。
-name = ; 可省；界面显示名，缺省显示什么待定。
-; 模型可留空并按任务使用默认方块；模型字段的正式段落和写法未在计划书中给出，本模板不擅自添加。
+[Info]
+format = 1                     ; 格式版本，写 1（不写也按 1）。只写在 hero.cns
+id = my_hero                   ; 英文 ID，所有人物里不能重名（不写就用文件夹名）
+name = 我的英雄                 ; 游戏里显示的名字（不写就显示 ID）
+attack = basic                 ; 默认普攻，对应 skills.cns 里的 [Attack basic]
+; state = traits               ; 开局自带的被动，对应 skills.cns 里的 [State traits]
+; model = model.glb            ; 模型文件（不写就找 model.glb，没有就显示方块；写 cube 强制方块）
+                               ; 头像：把 portrait.png 放进人物文件夹即可
 
-[Stats] ; 初始数值段，可省；缺省时使用默认值，但各项默认数值未说明。
-maxHealth = ; 可省；初始最大生命，默认数值待定。
-physicalAttack = ; 可省；初始物理攻击，默认数值待定。
-moveSpeed = ; 可省；移动速度，100 = 1 米，默认数值待定。
+; [Portrait]                   ; 可省，横版立绘（主菜单和大厅背景用），见第 7.5 节
+; splash = splash.png          ; 就算文件名是 splash.png 也要写这一行才会读
+; splashFocus = 0.70, 0.24     ; 裁剪时保留的焦点，0–1，左上角是 0, 0
 
-[Growth] ; 每级成长段，可省；计划书未说明各项缺省成长值。
-maxHealth = ; 可省；每级增加的最大生命，默认数值待定。
+[Stats]                        ; 1 级时的数值，属性名和装备通用（第 10.5 节）
+maxHealth = 560                ; 最大生命
+maxMana = 300                  ; 最大法力，写 0 就没有蓝条
+physicalAttack = 55            ; 物理攻击
+magicAttack = 0                ; 法术强度
+attackSpeed = 0.7              ; 每秒普攻次数
+attackRange = 550              ; 普攻距离，550 = 5.5 米
+moveSpeed = 340                ; 移速（不写就是 340）
+armor = 20                     ; 护甲
+magicResist = 30               ; 法术抗性
+healthRegen = 6                ; 每秒回血
+manaRegen = 8                  ; 每秒回蓝
 
-[Defense] ; 防御段，可省；防御也能写进状态，段内缺省值未完整说明。
-armor = ; 可省；护甲，默认数值待定。
-magicResist = ; 可省；法术抗性，默认数值待定。
-damageTaken = ; 可省；受到伤害的倍率，默认倍率待定。
-immune = ; 可省；免疫列表，计划书示例可写 stun、slow、instantKill，缺省列表待定。
-minHealth = ; 可省；血量最低值，写 1 可锁血，缺省数值待定。
+[Growth]                       ; 每升一级加多少，只写需要成长的属性
+maxHealth = 85
+maxMana = 30
+physicalAttack = 3
+armor = 3
+magicResist = 1
+
+; [Defense]                    ; 可省，特殊防御
+; damageTaken = 1              ; 受到伤害的倍率，0.8 就是少受 20%
+; immune = stun                ; 免疫的状态，例如 stun 眩晕
+; minHealth = 0                ; 写 1 就是锁血：普通伤害最多打到剩 1 血
+
+[Model]                        ; 可省，没有模型时整段都可以删
+material = painted             ; 显示方式：painted 原色（贴图自带明暗）/ lit 真实光照 / toon 卡通
+scale = 1                      ; 外观缩放，只改样子，不改碰撞和射程
+yaw = 0                        ; 模型正面朝向修正，单位是度
+; hide = bow_glow              ; 平时藏起来的模型零件名
+; weaponNode = WeaponSocket    ; 模型里的武器挂点名
+
+[Animation]                    ; 可省；把通用动作名对到模型里的动作名，见第 7.3 节
+idle = Idle                    ; 待机
+run = Run                      ; 跑
+attack = Attack                ; 普攻
+cast = Cast                    ; 通用施法
+skill1 = Skill_Q               ; 技能动作，在 skills.cns 的状态里用 anim = skill1 调用
+hit = Hit                      ; 受击
+death = Death                  ; 死亡

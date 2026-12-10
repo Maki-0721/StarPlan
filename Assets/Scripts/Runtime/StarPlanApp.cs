@@ -20,6 +20,7 @@ namespace StarPlan
         BattleReadouts readouts;
         PackCatalog catalog;
         Camera view;
+        MatchDeathView deathView;
         StarAudio sceneAudio;
         TrainingWorld world;
         BattleTrial trial;
@@ -39,6 +40,7 @@ namespace StarPlan
             var cameraObject = new GameObject("View camera", typeof(Camera), typeof(AudioListener), typeof(StarMasterOutput));
             cameraObject.transform.SetParent(transform, false);
             view = cameraObject.GetComponent<Camera>();
+            deathView = cameraObject.AddComponent<MatchDeathView>();
             view.clearFlags = CameraClearFlags.SolidColor;
             view.backgroundColor = StarTheme.Space;
 
@@ -53,9 +55,9 @@ namespace StarPlan
                 : applicationDirectory;
             string state = SelfTestConfig.Current?.StateDirectory ?? Path.Combine(storageDirectory, ".starplan-data");
             catalog = new PackCatalog(Path.Combine(state, "assets"),
-                Path.Combine(Application.streamingAssetsPath, "default-packs"));
-            notes.AddRange(catalog.BuiltInMapNotes);
-            foreach (var diagnostic in catalog.BuiltInMapNotes) Debug.LogWarning("[StarPlan] " + diagnostic);
+                Path.Combine(Application.streamingAssetsPath, "default-packs"), Path.Combine(applicationDirectory, "packs"));
+            notes.AddRange(catalog.BuiltInNotes);
+            foreach (var diagnostic in catalog.BuiltInNotes) Debug.LogWarning("[StarPlan] " + diagnostic);
             desktopPreference = Path.Combine(state, "source.txt");
             DesktopOptions.Load(Path.Combine(state, "desktop-settings.json"));
             sceneAudio = StarAudio.Create(transform);
@@ -171,7 +173,7 @@ namespace StarPlan
             lobby.ShowLog(notes);
             if (result.SourceAvailable) lobby.ApplyLayout(result.Snapshot.Layout);
             else if (mainMenu.PackagePanelOpen) mainMenu.SetSource(lobby.PathText);
-            RefreshMainMenu(result.Snapshot, result.SourceAvailable);
+            RefreshMainMenu(result.Snapshot);
             Debug.Log("[StarPlan] " + summary);
         }
 
@@ -378,7 +380,7 @@ namespace StarPlan
         {
             if (working || world == null) return;
             Debug.Log($"[StarPlan] Trial ended, position={world.Position}");
-            _ = sceneAudio.SetMusic(false);
+            _ = sceneAudio.SetSelectionMusic(); // 离开试验场回到选人大厅
             DisposeTrial();
             lobby.Back();
             ShowCatalog(catalog.Current);
@@ -386,6 +388,7 @@ namespace StarPlan
 
         void DisposeTrial()
         {
+            deathView.SetDead(false);
             shop.Close();
             matchShop?.Close();
             readouts?.Dispose();
@@ -393,6 +396,7 @@ namespace StarPlan
             orderFeedback = null;
             rightGesture = false;
             CancelPendingCast();
+            ResetWardPresentation();
             trial?.Dispose();
             trial = null;
             world.Dispose();
@@ -413,7 +417,7 @@ namespace StarPlan
             if (match != null) { UpdateMatch(); return; }
             if (matchView.IsDraft)
             {
-                if (Input.GetKeyDown(KeyCode.Escape)) ReturnFromMatch();
+                if (Input.GetKeyDown(KeyCode.Escape) && !matchView.CloseSummonerChoices()) ReturnFromMatch();
                 return;
             }
             if (trial == null)

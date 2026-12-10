@@ -12,9 +12,17 @@ namespace StarPlan
 
         bool UpdateAbilities(BattleSession battle, BattleActor actor, bool pointerOnUi)
         {
+            // 按住 Ctrl 再按技能键升级该技能（Ctrl+Q / W / E / R），阵亡时也能加点；按住 Ctrl 期间不施法。
+            if (match != null && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+            {
+                for (int i = 0; i < SkillSlots.Length; i++)
+                    if (DesktopOptions.Pressed(GameplayBindings.Skill(i))) LevelSkill(SkillSlots[i]);
+                return false;
+            }
             if (!actor.Alive)
             {
                 CancelPendingCast();
+                UpdateSummonerInput(battle, actor);
                 return false;
             }
             if (pendingCast.HasValue && Input.GetMouseButtonDown(1))
@@ -34,13 +42,30 @@ namespace StarPlan
             for (int i = 0; i < 6; i++)
                 if (DesktopOptions.Pressed(GameplayBindings.Item(i)))
                     UseAbility(battle, actor, GameplayBindings.Item(i), actor.ItemSkill(i + 1));
+            UpdateSummonerInput(battle, actor);
             return false;
+        }
+
+        void UpdateSummonerInput(BattleSession battle, BattleActor actor)
+        {
+            if (match == null) return;
+            for (int i = 0; i < 2; i++)
+            {
+                var binding = GameplayBinding.Summoner1 + i;
+                if (!DesktopOptions.Pressed(binding)) continue;
+                var skill = actor.Skill(SummonerSpells.Slot(i));
+                if (actor.Alive || skill?.Name == SummonerSpells.Revive)
+                    UseAbility(battle, actor, binding, skill);
+            }
         }
 
         void UseAbility(BattleSession battle, BattleActor actor, GameplayBinding action, BattleSkill skill)
         {
             if (skill == null) return;
-            if (DesktopOptions.SmartCast || skill.Aim == BattleAim.None || skill.Target == BattleTarget.Self)
+            if (DesktopOptions.SmartCast || skill.Aim == BattleAim.None ||
+                skill.Target == BattleTarget.Self && skill.Name != SummonerSpells.Flash ||
+                action is GameplayBinding.Summoner1 or GameplayBinding.Summoner2 &&
+                skill.Name == SummonerSpells.Teleport && match.Traveling && !match.Recalling)
             {
                 CancelPendingCast();
                 QueueAbility(battle, actor, action);
@@ -59,11 +84,43 @@ namespace StarPlan
             if (match == null) at = AimPoint(out _);
             else if (!world.TryGroundUnderPointer(view.ScreenPointToRay(Input.mousePosition), out at))
                 at = actor.Position + actor.Facing * 100;
-            var target = trial.PickTarget(view, Input.mousePosition, at, false);
-            if (action >= GameplayBinding.Item1 && action <= GameplayBinding.Item6)
-                battle.QueueItem(actor, (int)(action - GameplayBinding.Item1) + 1, at, target);
+            if (action is GameplayBinding.Summoner1 or GameplayBinding.Summoner2)
+            {
+                int slot = action - GameplayBinding.Summoner1;
+                var skill = actor.Skill(SummonerSpells.Slot(slot));
+                BattleActor target = null;
+                if (skill?.Aim == BattleAim.Unit)
+                    target = skill.Name == SummonerSpells.Teleport
+                        ? trial.PickTarget(view, Input.mousePosition, at, false,
+                            candidate => candidate.Team == actor.Team &&
+                                (candidate.IsStructure || candidate.Kind == BattleUnitKind.Minion))
+                        : trial.PickTarget(view, Input.mousePosition, at, true,
+                            candidate => candidate.Kind == BattleUnitKind.Hero);
+                bool cancelling = skill?.Name == SummonerSpells.Teleport && match.Traveling && !match.Recalling;
+                if (!cancelling && skill != null && actor.Cooldown(SummonerSpells.Slot(slot)) <= 0)
+                {
+                    match.CancelTravel();
+                    if (skill.Name == SummonerSpells.Flash || skill.Name == SummonerSpells.Teleport)
+                    {
+                        orders.Clear();
+                        move = Vector2.zero;
+                        rightGesture = false;
+                    }
+                }
+                match.QueueSummoner(slot, at, target);
+            }
+            else if (action >= GameplayBinding.Item1 && action <= GameplayBinding.Item6)
+            {
+                match?.CancelTravel();
+                battle.QueueItem(actor, (int)(action - GameplayBinding.Item1) + 1, at,
+                    trial.PickTarget(view, Input.mousePosition, at, false));
+            }
             else
-                battle.QueueSkill(actor, SkillSlots[(int)(action - GameplayBinding.SkillQ)], at, target);
+            {
+                match?.CancelTravel();
+                battle.QueueSkill(actor, SkillSlots[(int)(action - GameplayBinding.SkillQ)], at,
+                    trial.PickTarget(view, Input.mousePosition, at, false));
+            }
         }
 
         void CancelPendingCast()

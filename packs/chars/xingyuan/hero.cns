@@ -19,7 +19,7 @@ skill1 = shieldbash
 skill2 = taunt
 skill3 = shieldcharge
 skill4 = rallywall
-attack = slash
+attack = shieldstrike
 
 [Stats]
 maxHealth = 800

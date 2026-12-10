@@ -1,0 +1,14 @@
+[Stats]
+moveSpeed = 35
+magicAttack = 12
+magicPen = 7
+cooldownReduction = 5
+
+[Info]
+icon = icon.png
+format = 1
+id = star_cloudglass_boots
+name = 行云晶靴
+price = 425
+tier = complete
+recipe = core_boots, core_magic_power

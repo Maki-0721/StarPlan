@@ -1,72 +1,113 @@
-; 复制到 map/某地图/map.cns。位置写 x,z 或 x,y,z，100 = 1 米。
-; 出生点和水晶的坐标为示例。制作地图时换成实际位置。
-; 塔、小兵、野怪、水晶单位的定义放在本地图下 units/单位名/unit.cns。
-; 同目录 preview.png 可作为大厅地图缩略图。
+; ============================================================
+; 地图模板 map.cns（星计划 0.6.6）——一张 1 对 1 单路小图
+; 用法：新建 packs\map\你的地图ID\ 文件夹，把本文件复制进去，名字保持 map.cns。
+;       塔、小兵、野怪各自的数值和模型放在 packs\map\你的地图ID\units\单位ID\unit.cns（模板见 unit.cns）。
+;       大厅缩略图放 preview.png。
+; 地图管：地形、出生点、水晶、席位和分路、塔、兵线、野怪营地、金币经验复活、商店范围、镜头、光照、草丛。
+; 地图不管：具体英雄（席位只写收什么定位）。
+; 真正必填的只有 [Spawn] 和 [Crystal]。只写这两段就是试验场；再加 [Position] [Seat] [Lane] 就是正式对局。
+; 坐标：厘米，两位是「左右, 前后」，三位是「左右, 高低, 前后」。地图中心是 0, 0。
+; 注意：路线 path 这种用分号隔开的坐标串，行尾不要写注释（要写的话用两个分号 ;;）。
+; 参考：《星计划使用说明书》教程三、第 11 章。
+; ============================================================
 
 [Info]
-format = 1
-id = ; 留空用文件夹名。
-name = ; 留空用 ID。
-; scene = scene.glb
-; collision = collision.glb
-; 可用 [Box 名称] 定义方块几何，两种几何都省略时生成平地。
+format = 1                     ; 格式版本，写 1
+id = my_map                    ; 英文 ID（不写就用文件夹名）
+name = 单挑小道                 ; 大厅和图鉴里显示的名字
+tags = oneLane                 ; 可省；标签，给模式筛选地图用
 
+; ---------- 地形：没有 3D 模型时用方块拼（有模型见第 11.3 节）----------
+; 地面：48 米长、6 米宽。size 依次是左右、高低、前后的尺寸；坐标行不写行尾注释
+[Box Ground]
+center = 0, -50, 0
+size = 4800, 100, 600
+walkable = true                ; true 能站的地面
+
+[Box WallNorth]
+center = 0, 100, 350
+size = 4800, 200, 100
+walkable = false               ; false 是墙
+
+[Box WallSouth]
+center = 0, 100, -350
+size = 4800, 200, 100
+walkable = false
+
+; ---------- 必填：出生点和水晶 ----------
 [Spawn]
-teamA = -2000, 0 ; 必填，A 队出生点。
-teamB = 2000, 0 ; 必填，B 队出生点。
+teamA = -2200, 0
+teamB = 2200, 0
 
 [Crystal]
-teamA = -2300, 0 ; 必填，A 队水晶。
-teamB = 2300, 0 ; 必填，B 队水晶。
-health = 5000
-; unit = crystal_unit
+teamA = -2350, 0
+teamB = 2350, 0
+health = 3000                  ; 水晶生命（不写就是 5000）
 
-[Position]
-mid = mage, assassin
+; ---------- 席位和路线：有了这三段才是正式对局 ----------
+[Position]                     ; 席位名 = 收哪些定位；写几个席位，每队就几个人
+mid = mage, assassin, fighter, marksman
 
-[Seat]
-mid = mid ; 从 [Position] 的席位名映射到路线。
+[Seat]                         ; 席位走哪条路；打野席位写 jungle
+mid = mid
 
-[Rules] ; 以下为省略字段时采用的默认值。经验表依次是升到 2 级、3 级等所需的累计经验。
-startGold = 180
-goldPerSecond = 2
-maxLevel = 10
-respawn = 4 + level * 1.5
-expTable = 170, 380, 620, 900, 1220, 1580, 1980, 2420, 2900
-heroKillGold = 90
-heroKillExp = 120
-heroSight = 1600
-assistWindow = 8
-laneExperienceRange = 850
-fountainHealPercent = 9
-fountainManaPercent = 12
+; 路线：从 A 队往 B 队，点之间用分号
+[Lane mid]
+path = -2200, 0; 0, 0; 2200, 0
 
-; [Lane mid]
-; path = -2000, 0; 0, 0; 2000, 0 ;; 路点用单分号隔开，行末注释用双分号。
-;
-; [Wave] ; 删除整个段就不刷兵。
-; lanes = mid
-; units = melee, melee, ranged
-; first = 20
-; interval = 24
-;
-; [Tower mid_a]
-; unit = tower_outer
-; team = teamA
-; position = -950, 140
-;
-; [Camp creek]
-; monsters = wolf, wolf
-; position = 0, 700
-; firstSpawn = 15
-; respawn = 40
+; ---------- 兵线、塔、野怪（单位 ID 要在 units\ 里有对应文件夹）----------
+[Wave]
+lanes = mid                    ; 走哪些路
+units = melee, melee, ranged   ; 每波出什么兵
+first = 20                     ; 第 20 秒出第一波
+interval = 24                  ; 之后每 24 秒一波
+
+[Tower mid_a]
+unit = tower                   ; 用 units\tower\ 定义的塔
+team = teamA
+position = -950, 0
+protectsCrystal = true         ; 这座塔还在，水晶就打不动
+
+[Tower mid_b]
+unit = tower
+team = teamB
+position = 950, 0
+protectsCrystal = true
+
+; 野怪营地：位置行不写行尾注释
+[Camp creek]
+monsters = wolf, wolf
+position = 0, 250
+firstSpawn = 15
+respawn = 40
+
+; ---------- 规则 ----------
+[Rules]
+startGold = 500                ; 开局金币
+goldPerSecond = 2              ; 每秒自然增长的金币
+maxLevel = 10                  ; 最高等级
+respawn = 5 + level * 2        ; 复活秒数，可以写算式
+heroKillGold = 90              ; 击杀英雄的赏金
+heroKillExp = 120              ; 击杀英雄的经验
+heroSight = 1600               ; 英雄视野半径，16 米
+fountainHealPercent = 9        ; 泉水每秒回血百分比
+fountainManaPercent = 12       ; 泉水每秒回蓝百分比
 
 [Shop]
-radius = 1000
+radius = 600                   ; 泉水多大范围内能买卖（不写是 1000，即 10 米）
 
-[Camera]
-min = ; 留空按地图出生点和水晶范围。
-max =
+[Camera]                       ; 可省；镜头焦点能去的范围
+min = -2400, -300
+max = 2400, 300
+yaw = 0                        ; 0 度时 +X 朝屏幕右、+Z 朝屏幕上
 
 [Light]
-preset = day ; 可填 day 或 night。
+preset = night                 ; day 白天 / night 夜晚
+; skybox = sky.png             ; 可省；2:1 全景天空图
+
+; 草丛：rects 写矩形 x1,z1,x2,z2，多块用 | 连起来
+[Brush middle]
+rects = -150,-250,150,-120
+
+[Model]
+unitScale = 1                  ; 这张图上英雄、塔、兵、野怪的外观倍率

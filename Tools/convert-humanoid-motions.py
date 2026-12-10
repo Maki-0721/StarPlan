@@ -434,6 +434,63 @@ class Library:
         return multiply(correction, delta)
 
 
+def add_attack_poses(result):
+    clips = {clip["name"]: clip for clip in result["clips"]}
+    bones = result["bones"]
+    directions = result["directions"]
+    directions = {bone: directions[index*3:index*3+3] for index, bone in enumerate(bones)}
+    fps = 30
+
+    def resample(name, reference, last_frame, sample_at, arms=None, grip=None, recover_from=None):
+        source = clips[reference]
+        deltas, height, grips = [], [], []
+        for frame in range(last_frame + 1):
+            if recover_from is not None and frame > recover_from:
+                first = int(sample_at(recover_from))
+                last = source["frames"] - 1
+                blend = ease((frame - recover_from) / (last_frame - recover_from))
+            else:
+                sample = min(source["frames"] - 1, sample_at(frame))
+                first = int(sample)
+                last = min(first + 1, source["frames"] - 1)
+                blend = sample - first
+            for index, bone in enumerate(bones):
+                lower = (first * len(bones) + index) * 4
+                upper = (last * len(bones) + index) * 4
+                pose = interpolate(source["deltas"][lower:lower+4], source["deltas"][upper:upper+4], blend, True)
+                if arms and bone in arms:
+                    current = rotate(pose, directions[bone])
+                    desired = normalized(timed_value(arms[bone], frame))
+                    pose = multiply(swing(current, interpolate(current, desired, .96)), pose)
+                deltas.extend(round(value, 6) for value in normalized(pose))
+            height.append(round((1-blend)*source["height"][first] + blend*source["height"][last], 6))
+            if grip:
+                grips.extend(round(value, 6) for value in normalized(timed_value(grip, frame)))
+        motion = {"name": name, "fps": fps, "frames": last_frame + 1,
+                  "deltas": deltas, "height": height, "onDemand": True}
+        if grip:
+            motion["rightGrip"] = grips
+        result["clips"].append(motion)
+
+    # Raise the hanging light, offer it forward at the release, then lower it by the handle.
+    resample("lanternbolt", "idle", 11, lambda frame: 8 + frame, arms={
+        "rightUpperArm": ((0, (.48, -.86, .10)), (2, (.48, -.58, .65)), (5, (.52, -.18, .83)),
+                          (6, (.49, -.24, .83)), (11, (.48, -.86, .10))),
+        "rightLowerArm": ((0, (.36, -.62, .70)), (2, (-.15, .69, .71)), (5, (-.24, .26, .94)),
+                          (6, (-.19, .20, .96)), (11, (.36, -.62, .70))),
+    }, grip=((0, (0, -1, 0)), (3, (.08, -.99, -.11)), (5, (0, -.98, -.16)),
+             (7, (0, -.994, .10)), (11, (0, -1, 0))))
+
+    # The normal strike has a later impact than the faster shield skill.
+    shield_beats = ((0, 0), (3, 2), (7, 5), (8, 6), (11, 10))
+    resample("shieldstrike", "shieldbash", 11, lambda frame: timed_value(shield_beats, frame))
+
+    # The daggers cross the target at frame five. Blend the follow-through back
+    # to the resting pose without replaying the source sword's second flourish.
+    dagger_beats = ((0, 0), (2, 4), (3, 8), (4, 11.5), (5, 13), (6, 13.65), (7, 15))
+    resample("daggercut", "slash", 11, lambda frame: timed_value(dagger_beats, frame), recover_from=7)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
@@ -446,6 +503,7 @@ def main():
         "clips": [library.clip(name, source, 30) for name, source in CLIPS.items()] +
                  [library.skill(name, action, 60 if action.bow else 30) for name, action in SKILLS.items()],
     }
+    add_attack_poses(result)
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(json.dumps(result, separators=(",", ":")), encoding="utf-8")
     for clip in result["clips"]:

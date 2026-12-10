@@ -19,7 +19,13 @@ namespace StarPlan
             yield return run.Case(scope + " 右键敌方单位", SelfTestTargetOrder(run, scope, false));
             yield return run.Case(scope + " 右键防御塔", SelfTestTargetOrder(run, scope, true));
             yield return run.Case(scope + " 贴边镜头", SelfTestEdgeCamera(run, scope));
-            yield return run.Case(scope + " B 商店购入装备", SelfTestBuyItem(run, scope));
+            yield return run.Case(scope + " 左侧商店入口", SelfTestShopEntrance(run, scope));
+            yield return run.Case(scope + " 商店购入装备", SelfTestBuyItem(run, scope));
+            if (match != null && match.Map.ScenePath == null) yield return run.Case(scope + " · 内置装备与药水", SelfTestCoreEquipment(run, scope));
+            yield return run.Case(scope + " 召唤师闪现", SelfTestFlash(run, scope));
+            yield return run.Case(scope + " 召唤师传送", SelfTestTeleport(run, scope));
+            yield return run.Case(scope + " 回城及打断", SelfTestRecall(run, scope));
+            yield return run.Case(scope + " · 侦查眼", SelfTestWard(run, scope));
             yield return run.Case(scope + " C 属性页", SelfTestStats(run, scope));
             yield return run.Case(scope + " 悬停 Q 技能", SelfTestSkillTooltip(run, scope));
             yield return run.Case(scope + " Esc 设置与改键", SelfTestRebind(run, scope));
@@ -171,6 +177,25 @@ namespace StarPlan
             yield return run.Wait(() => world.CameraLocked, "空格回到玩家");
         }
 
+        IEnumerator SelfTestShopEntrance(SelfTestRun run, string scope)
+        {
+            yield return SelfTestGameplayReady(run);
+            var entry = matchView.ShopEntry;
+            run.Require(entry && entry.isActiveAndEnabled && entry.IsInteractable(), "对局左侧有可点击的商店入口");
+            var at = SelfTestRectPoint((RectTransform)entry.transform);
+            var labels = entry.GetComponentsInChildren<Text>();
+            run.Require(at.x > 0 && at.x < Screen.width * .3f &&
+                at.y > Screen.height * .57f && at.y < Screen.height * .76f &&
+                labels.Any(label => label.text == "商店"), "商店入口位于左侧上三分之一");
+            run.Require(labels.Any(label => label.text == DesktopOptions.Label(GameplayBinding.Shop)),
+                "商店入口显示当前快捷键");
+            yield return run.Shot(scope + " 左侧商店入口", "对局里可直接用鼠标打开");
+            yield return run.Click(at);
+            yield return run.Wait(() => matchShop.IsOpen, "点击左侧入口打开商店");
+            yield return run.Key(SelfTestBinding(GameplayBinding.Shop));
+            yield return run.Wait(() => !matchShop.IsOpen, "商店快捷键可关闭鼠标打开的页面");
+        }
+
         IEnumerator SelfTestBuyItem(SelfTestRun run, string scope)
         {
             yield return SelfTestGameplayReady(run);
@@ -189,8 +214,9 @@ namespace StarPlan
             run.Require(item != null, "包提供可购买的基础装备");
             if (player.Gold < item.Price) inventory.AddGold(item.Price - player.Gold + 50);
 
-            yield return run.Key(KeyCode.B);
-            yield return run.Wait(() => matchShop.IsOpen, "B 打开对局商店");
+            var shortcut = SelfTestBinding(GameplayBinding.Shop);
+            yield return run.Key(shortcut);
+            yield return run.Wait(() => matchShop.IsOpen, "按当前商店快捷键打开对局商店");
             var root = matchView.ShopRoot;
             Button card = root.GetComponentsInChildren<Button>().FirstOrDefault(button => button.name == "装备卡" &&
                 button.GetComponentsInChildren<Text>().Any(label => label.text == item.Name));
@@ -203,9 +229,9 @@ namespace StarPlan
             yield return run.Click(SelfTestRectPoint((RectTransform)purchase.transform));
             yield return run.Wait(() => SelfTestItemCount(inventory, item) == count + 1 &&
                 inventory.Gold < balance, "装备进入背包且金币扣除");
-            yield return run.Shot(scope + " B 商店购入装备", item.Name + " 已入袋");
-            yield return run.Key(KeyCode.B);
-            yield return run.Wait(() => !matchShop.IsOpen, "再次按 B 回到对局");
+            yield return run.Shot(scope + " 商店购入装备", item.Name + " 已入袋");
+            yield return run.Key(shortcut);
+            yield return run.Wait(() => !matchShop.IsOpen, "再次按商店快捷键回到对局");
         }
 
         IEnumerator SelfTestStats(SelfTestRun run, string scope)
@@ -230,7 +256,7 @@ namespace StarPlan
             yield return run.Wait(() => tooltip.isActiveAndEnabled, "鼠标悬停打开 Q 技能说明");
             string body = tooltip.GetComponentInChildren<Text>().text;
             string label = skill.DisplayName ?? skill.Name;
-            string cooldown = "冷却 " + CombatDescriptions.Stat(skill.CooldownAt(trial.Player.SkillRank("Q")));
+            string cooldown = "冷却 " + CombatDescriptions.Stat(trial.Player.SkillCooldown(skill.CooldownAt(trial.Player.SkillRank("Q"))));
             run.Require(body.Contains(label) && body.Contains(cooldown) && body.Contains("耗蓝") && body.Contains("距离"),
                 "技能说明与当前技能和数值一致");
             yield return run.Shot(scope + " 悬停 Q 技能", label +
@@ -283,14 +309,23 @@ namespace StarPlan
             var pointer = SelfTestField<MatchMapPointer>(matchView, "mapInput");
             var viewport = SelfTestField<MatchMapViewport>(matchView, "mapViewport");
             run.Require(pointer && viewport && viewport.isActiveAndEnabled, "小地图和金框有效");
+            var mapArea = (RectTransform)pointer.transform;
+            var center = SelfTestRectPoint(mapArea);
+            var shop = SelfTestRectPoint((RectTransform)matchView.ShopEntry.transform);
+            run.Require(center.x < Screen.width * .22f && center.y > Screen.height * .76f &&
+                SelfTestRectPoint(mapArea, new Vector2(.5f, 0)).y > shop.y, "小地图位于左上，商店入口在下方");
             yield return run.Wait(() => SelfTestRectangleMesh(viewport), "四条金线组成水平与垂直边", 3f);
             Vector2 before = viewport.ViewCenter;
             Vector2 destination = before.x < .49f ? new Vector2(.63f, .52f) : new Vector2(.37f, .48f);
-            yield return run.Click(SelfTestRectPoint((RectTransform)pointer.transform, destination));
+            yield return run.Click(SelfTestRectPoint(mapArea, destination));
             yield return run.Wait(() => !world.CameraLocked && (viewport.ViewCenter - before).sqrMagnitude > .012f &&
                 Vector2.Distance(viewport.ViewCenter, destination) < .07f, "小地图点击后金框与镜头一起移动", 5f);
+            Vector2 dragTo = new Vector2(1 - destination.x, 1 - destination.y);
+            yield return run.Drag(SelfTestRectPoint(mapArea, destination), SelfTestRectPoint(mapArea, dragTo));
+            yield return run.Wait(() => Vector2.Distance(viewport.ViewCenter, dragTo) < .07f,
+                "小地图按住拖动后镜头到达拖动终点", 5f);
             run.Require(SelfTestRectangleMesh(viewport), "移动后的金框仍为轴对齐长方形");
-            yield return run.Shot(scope + " 小地图视野框", "点击圆内位置后矩形金框跟随镜头");
+            yield return run.Shot(scope + " 左上小地图视野框", "点击和拖动都能移动镜头，金框保持长方形");
             yield return run.Key(KeyCode.Space);
         }
 

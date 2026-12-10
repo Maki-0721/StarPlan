@@ -1,0 +1,1 @@
+与领域人物包一起读取时，应指出通用装备 test_bad_private_part 引用了专属材料 cube_field:cube_attack。该装备不进商店。

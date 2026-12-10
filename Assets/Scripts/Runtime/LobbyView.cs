@@ -800,6 +800,7 @@ namespace StarPlan
             scroll.horizontal = horizontal;
             scroll.vertical = !horizontal;
             scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 100; // 默认 1 几乎滚不动；100 约一格一行人物卡。
             return scroll;
         }
 

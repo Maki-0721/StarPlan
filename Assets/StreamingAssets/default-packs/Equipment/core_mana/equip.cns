@@ -1,0 +1,9 @@
+[Stats]
+maxMana = 45
+
+[Info]
+icon = icon.png
+format = 1
+id = core_mana
+name = 蓝泉石
+price = 140

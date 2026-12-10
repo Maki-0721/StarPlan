@@ -1,45 +1,151 @@
-; 技能空白模板：复制到人物包 skills.cns 后填写；format 从同包 hero.cns 继承。
-; 下面是计划书已经出现的变量、技能、状态和效果字段，不添加区域、召唤等未定义参数。
-; 第 1 步决定称除人物定位等少数必填项外均可省并有默认值，但以下多数默认值未具体给出。
+﻿; ============================================================
+; 技能模板 skills.cns（星计划 0.6.6）
+; 用法：放在人物文件夹里，和 hero.cns 同级。format 跟着 hero.cns，这里不用写。
+; 一个技能 = 三部分：
+;   [Skill Q]        写名字、冷却、耗蓝、怎么瞄准，按下后进入哪个状态
+;   [State Q.cast]   这一招演多久、播什么动作
+;   [Effect ...]     到点时发生什么（弹道、伤害、减速……）。名字以 Q.cast. 开头的效果属于这个状态
+; 单位：距离厘米（100 = 1 米），时间秒，减速等百分比写 0–100。
+; 参考：《星计划使用说明书》教程一、第 8 章（效果一览见 8.3，瞄准见 8.4）。
+; ============================================================
 
-[Var] ; 可省；人物自定义变量段，不需要变量时可整段删除，缺省变量规则未说明。
-ammo = ; 可省的示例变量；可改成人物需要的变量名，初始值写法见计划书，空模板不代表默认有弹药。
+; ---------- 普攻：hero.cns 里 attack = basic 指向这里 ----------
+[Attack basic]
+cooldown = 1                   ; 普攻间隔会再按攻速调整
+aim = unit                     ; 点一个单位
+range = 550                    ; 和 hero.cns 的 attackRange 保持一致
+state = basic.cast
 
-[Skill Q] ; 可省；一个技能段，Q 是计划书示例技能名，缺省技能规则待定。
-cooldown = ; 可省；冷却秒数，可按技能等级写逗号列表，默认冷却待定。
-aim = ; 可省；瞄准类型，明确示例为 direction，方向和落点等其余正式关键字待定。
-state = ; 可省；按键后进入的状态名，例如 Q.cast，缺省状态待定。
+[State basic.cast]
+time = 0.3                     ; 这一下演 0.3 秒
+anim = attack                  ; 播放 hero.cns [Animation] 里的 attack
 
-[State Q.cast] ; 可省；技能施放状态示例，状态名由技能引用，缺省状态行为待定。
-time = ; 可省；状态持续时间，时间单位和默认时长待定。
-anim = ; 可省；动作名，可用 idle、run、attack、skill1、skill2、skill3、skill4、death，默认动作待定。
+[Effect basic.cast.hit]
+trigger = time >= 0.2          ; 第 0.2 秒造成伤害
+type = damage
+amount = 0                     ; 固定伤害
+scale = physicalAttack         ; 加上 100% 物理攻击
+kind = physical                ; physical 物理 / magic 法术 / true 真实
+target = enemy
+unitType = hero, minion, monster, summon, structure   ; 普攻可以打建筑
 
-[Effect Q.cast.fire] ; 可省；弹道效果示例，段名对应计划书的 Effect + 状态/效果名结构。
-trigger = ; 可省；触发表达式，例如 time >= 0.2 && ammo > 0，缺省触发条件待定。
-type = ; 可省；此示例可填 projectile，缺省效果类型待定。
-speed = ; 可省；弹道速度，100 = 1 米，默认速度待定。
-damage = ; 可省；弹道伤害，可按技能等级写数值列表，默认伤害待定。
-scale = ; 可省；伤害系数表达式，例如 physicalAttack * 0.7，默认系数待定。
-onHit = ; 可省；命中后要调用的效果名，例如 Q.mark，缺省命中效果待定。
+; ---------- 被动：hero.cns 里 state = traits 指向这里（不需要被动就删掉这一段并删掉那一行）----------
+[State traits]
+name = 星辉                     ; 显示在技能栏和图鉴
+desc = 示例被动：这里写被动说明。被动的效果写在名字以 traits. 开头的 [Effect] 里。
+time = 0                       ; 0 = 一直存在
+; icon = icons/passive.png
 
-[Effect Q.cast.use] ; 可省；修改变量效果示例，不需要时可整段删除。
-trigger = ; 可省；触发表达式，缺省触发条件待定。
-type = ; 可省；此示例可填 setVar，缺省效果类型待定。
-var = ; 可省；要修改的自定义变量名，例如 ammo，缺省变量待定。
-add = ; 可省；给变量增加的数量，负数表示减少，默认增加量待定。
+; ---------- Q：方向弹道（打中第一个敌人，造成伤害并减速）----------
+[Skill Q]
+name = 星火弹
+desc = 朝指定方向发射火球，命中造成法术伤害并减速。
+; icon = icons/q.png           ; 技能图标：把图片放进人物文件夹的 icons\ 再去掉行首分号
+cooldown = 8, 7.5, 7, 6.5, 6   ; 1–5 级各自的冷却
+cost = 60                      ; 耗蓝
+aim = direction                ; none 不用瞄 / direction 方向 / point 地点 / unit 单位
+range = 1000
+width = 60                     ; 方向指示器宽度
+state = Q.cast
 
-[Effect R.hit] ; 可省；伤害效果示例，不需要时可整段删除。
-trigger = ; 可省；例如 onHit，缺省触发条件待定。
-type = ; 可省；此示例可填 damage，缺省效果类型待定。
-amount = ; 可省；基础伤害数值，默认伤害待定。
-scale = ; 可省；攻击方系数表达式，默认系数待定。
-multiplier = ; 可省；额外伤害倍率，默认倍率待定。
-kind = ; 可省；physical 表示物理、magic 表示法术、true 表示真实，默认伤害类型待定。
+[State Q.cast]
+time = 0.25
+anim = skill1
 
-[Effect R.kill] ; 可省；即死效果示例，不需要时可整段删除。
-trigger = ; 可省；例如 targetHealth < 20，缺省触发条件待定。
-type = ; 可省；此示例可填 instantKill，缺省效果类型待定。
+[Effect Q.cast.fire]
+trigger = time >= 0.2
+type = projectile              ; 弹道
+speed = 1200
+pierce = false                 ; false 打中第一个就消失
+onHit = Q.hit, Q.slow          ; 打中时调用这两个效果
 
-; 同一时刻满足条件的效果会先全部判断再一起执行，书写先后不影响结果。
-; 每个效果默认每次进入状态只执行一次；需要重复时要写 repeat，但 repeat 的完整赋值语法待定。
-; 计划书还列出区域、召唤、护盾、位移、加状态等通用类别，具体字段和关键字不全，故不在此模板发明。
+[Effect Q.hit]
+type = damage
+amount = 80, 120, 160, 200, 240   ; 按技能等级
+scale = magicAttack * 0.6      ; 加上 60% 法术强度
+kind = magic
+
+[Effect Q.slow]
+type = addStatus               ; 加状态：stun 眩晕 / root 定身 / silence 沉默 / slow 减速 / airborne 击飞……
+status = slow
+amount = 30                    ; 减速 30%
+time = 1.5
+
+; ---------- W：地面区域（圈内敌人持续减速）----------
+[Skill W]
+name = 星环
+desc = 在指定地点展开星环，圈内敌人持续减速。
+cooldown = 12
+cost = 70
+aim = point
+range = 700
+radius = 300
+state = W.cast
+
+[State W.cast]
+time = 0.25
+anim = cast
+
+[Effect W.cast.ring]
+trigger = time >= 0.2
+type = area                    ; 地面区域
+shape = circle
+radius = 300
+time = 3                       ; 持续 3 秒
+interval = 0.5                 ; 每 0.5 秒对圈内单位调用一次 inside
+target = enemy
+unitType = hero, minion, monster, summon
+inside = W.slow
+
+[Effect W.slow]
+trigger = time >= 0
+type = addStatus
+status = slow
+amount = 25
+time = 0.6
+
+; ---------- E：位移（朝方向冲出一段距离）----------
+[Skill E]
+name = 流光步
+desc = 朝指定方向冲出一段距离。
+cooldown = 14, 13, 12, 11, 10
+cost = 50
+aim = direction
+range = 450
+width = 80
+state = E.cast
+
+[State E.cast]
+time = 0.2
+anim = cast
+
+[Effect E.cast.dash]
+trigger = time >= 0
+type = dash                    ; 位移
+distance = 450
+speed = 1800
+
+; ---------- R：大招，自身护盾 ----------
+[Skill R]
+name = 星盾
+desc = 获得一个护盾。
+cooldown = 80, 70, 60
+cost = 100
+aim = none                     ; 不用瞄，按下就放
+state = R.cast
+
+[State R.cast]
+time = 0.3
+anim = cast
+
+[Effect R.cast.shield]
+trigger = time >= 0.1
+type = shield
+amount = 150, 250, 350
+scale = magicAttack * 0.5
+time = 4
+target = self
+
+; 其它效果类型：heal 治疗、instantKill 即死、summon 召唤、cleanse 净化、stat 临时加属性、
+; setVar 改变量、setState 切形态、setAttack 换普攻、setSkill 换技能、cooldown 改冷却、play 只播动作特效音效。
+; 字段见说明书第 8.3 节。

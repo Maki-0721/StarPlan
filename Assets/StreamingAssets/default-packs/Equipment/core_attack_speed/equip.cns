@@ -1,0 +1,9 @@
+[Stats]
+attackSpeed = 0.10
+
+[Info]
+icon = icon.png
+format = 1
+id = core_attack_speed
+name = 迅羽扣
+price = 145

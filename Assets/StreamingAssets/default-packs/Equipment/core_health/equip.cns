@@ -1,0 +1,9 @@
+[Stats]
+maxHealth = 85
+
+[Info]
+icon = icon.png
+format = 1
+id = core_health
+name = 磐心片
+price = 160

@@ -1,0 +1,8 @@
+[Info]
+format = 1
+id = bad_kills
+name = 错误的击杀模式
+
+[Win]
+by = kills
+kills = three

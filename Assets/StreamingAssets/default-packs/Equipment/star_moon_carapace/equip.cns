@@ -1,0 +1,13 @@
+[Stats]
+maxHealth = 155
+magicResist = 33
+healthRegen = 2.4
+
+[Info]
+icon = icon.png
+format = 1
+id = star_moon_carapace
+name = 月壳披衣
+price = 795
+tier = complete
+recipe = star_moon_weave, core_health, core_magic_resist

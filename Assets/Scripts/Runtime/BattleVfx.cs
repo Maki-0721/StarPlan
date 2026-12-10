@@ -253,7 +253,9 @@ namespace StarPlan
             _ => .5f
         };
 
-        internal void Render(Camera view, float fraction)
+        internal int TeleportColumnsInView { get; private set; }
+
+        internal void Render(Camera view, float fraction, MatchSession match)
         {
             if (!view) return;
             camera = view;
@@ -308,6 +310,7 @@ namespace StarPlan
                     InView(trial.VfxAnchor(effect.Target, "chest")))
                     Draw(effect, at, elapsed, progress, effect.Travelling);
             }
+            TeleportColumnsInView = shader && match != null ? DrawTeleport(match, fraction) : 0;
             foreach (var batch in batches.Values) batch.Flush();
         }
 

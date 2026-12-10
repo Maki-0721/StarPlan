@@ -1,0 +1,6 @@
+[Info]
+format = 1
+
+[Element startButton]
+color = #7FB8FF
+image = ui/不存在的图片.png

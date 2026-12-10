@@ -1,0 +1,1 @@
+主程序应报 skills.cns 的 onHit 引用了不存在的效果 Q.notFound，并指出文件位置，不能崩溃。

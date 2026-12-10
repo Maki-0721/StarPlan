@@ -1,0 +1,12 @@
+[Stats]
+maxMana = 100
+manaRegen = 2.0
+
+[Info]
+icon = icon.png
+format = 1
+id = star_tide_vial
+name = 归潮壶
+price = 345
+tier = component
+recipe = core_mana, core_mana_regen

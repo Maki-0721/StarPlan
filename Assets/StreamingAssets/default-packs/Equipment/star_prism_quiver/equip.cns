@@ -1,0 +1,12 @@
+[Stats]
+physicalAttack = 10
+attackSpeed = 0.18
+
+[Info]
+icon = icon.png
+format = 1
+id = star_prism_quiver
+name = 棱光箭簇
+price = 375
+tier = component
+recipe = core_attack, core_attack_speed

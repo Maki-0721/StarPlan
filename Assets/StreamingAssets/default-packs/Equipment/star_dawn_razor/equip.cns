@@ -1,0 +1,14 @@
+[Stats]
+physicalAttack = 31
+attackSpeed = 0.18
+criticalChance = 22
+criticalDamage = 18
+
+[Info]
+icon = icon.png
+format = 1
+id = star_dawn_razor
+name = 双晕弧刃
+price = 815
+tier = complete
+recipe = star_edge_alloy, star_prism_quiver

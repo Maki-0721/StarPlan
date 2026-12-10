@@ -31,4 +31,4 @@ trigger = distance <= 450 && healthPercent <= 57 && cooldownE <= 0
 use = E, Q, W, attack
 
 [Build]
-items = cube_health, cube_active, cube_combined, cube_passive
+items = core_magic_power, star_sundial_shard, star_mirrorblade, core_boots, star_cloudglass_boots, star_cinder_chalice

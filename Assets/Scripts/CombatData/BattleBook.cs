@@ -11,7 +11,7 @@ namespace StarPlan
     [Flags]
     public enum BattleUnitType
     {
-        None = 0, Hero = 1, Minion = 2, Monster = 4, Summon = 8, Structure = 16,
+        None = 0, Hero = 1, Minion = 2, Monster = 4, Summon = 8, Structure = 16, Ward = 32,
         Combatants = Hero | Minion | Monster | Summon, All = Combatants | Structure
     }
 

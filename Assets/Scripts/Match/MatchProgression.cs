@@ -72,7 +72,11 @@ namespace StarPlan
                 if (source != null && source.Team != eventInfo.Recipient.Team)
                 {
                     source.DamageDealt += eventInfo.Amount;
-                    if (participants.ContainsKey(eventInfo.Recipient)) Remember(damageHistory, eventInfo.Recipient, source);
+                    if (participants.ContainsKey(eventInfo.Recipient))
+                    {
+                        Remember(damageHistory, eventInfo.Recipient, source);
+                        MarkHeroClash(source, eventInfo.Recipient);
+                    }
                 }
 
                 if (units.TryGetValue(eventInfo.Recipient, out var monster) && monster.Camp != null && monster.Actor.Alive)
@@ -97,7 +101,7 @@ namespace StarPlan
                 MatchPlayer killer = Credit(death.Killer);
                 if (participants.TryGetValue(death.Victim, out var victim))
                 {
-                    HeroDeath(victim, killer);
+                    HeroDeath(victim, killer, death);
                     continue;
                 }
                 if (!units.TryGetValue(death.Victim, out var unit)) continue;
@@ -107,7 +111,7 @@ namespace StarPlan
             }
         }
 
-        void HeroDeath(MatchPlayer victim, MatchPlayer killer)
+        void HeroDeath(MatchPlayer victim, MatchPlayer killer, BattleDeathEvent death)
         {
             victim.Deaths++;
             if (killer?.Team == victim.Team) killer = null;
@@ -130,6 +134,7 @@ namespace StarPlan
             }
             foreach (var participant in assists.ToArray())
                 AddSupportingPlayers(participant, killer, assists);
+            if (assists.Count != 0) death.Assistants = assists.Select(player => player.Actor).ToArray();
             foreach (var player in assists)
             {
                 player.Assists++;

@@ -1,0 +1,15 @@
+[Role]
+role = fighter
+
+[Info]
+format = 1
+id = bad_missing_effect
+name = 技能效果引用不存在坏包
+
+[Stats]
+maxHealth = 620
+physicalAttack = 58
+moveSpeed = 340
+
+[Growth]
+maxHealth = 88

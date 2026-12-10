@@ -59,7 +59,8 @@ namespace StarPlan
         public static HeroAiProfile Default { get; } = new HeroAiProfile(
             Array.AsReadOnly(new[] { new HeroAiLevel("easy", .42f, 35), DefaultLevel, new HeroAiLevel("hard", .08f, 0) }),
             null, 25, 65, 60, null, 55, 60, 65, false, Array.Empty<string>(),
-            Array.Empty<string>(), Array.Empty<HeroAiCombo>(), null);
+            Array.Empty<string>(), Array.Empty<HeroAiCombo>(), null,
+            new Dictionary<string, BattleExpression>(PackFiles.NameComparer));
 
         public IReadOnlyList<HeroAiLevel> Levels { get; }
         public float? KeepDistance { get; }
@@ -75,13 +76,14 @@ namespace StarPlan
         public IReadOnlyList<string> BuildItemIds { get; }
         public IReadOnlyList<string> SkillOrder { get; }
         public IReadOnlyList<HeroAiCombo> Combos { get; }
+        public IReadOnlyDictionary<string, BattleExpression> UseWhen { get; }
         internal HeroAiSupport Support { get; }
         internal IReadOnlyList<string> FlankOpeners { get; }
 
         internal HeroAiProfile(IReadOnlyList<HeroAiLevel> levels, float? keepDistance, float retreatHealth, float dodge,
             float helpLane, float? helpRange, float farm, float push, float objective, bool hasBuild,
             IReadOnlyList<string> buildItemIds, IReadOnlyList<string> skillOrder, IReadOnlyList<HeroAiCombo> combos,
-            HeroAiSupport support)
+            HeroAiSupport support, IReadOnlyDictionary<string, BattleExpression> useWhen)
         {
             Levels = levels;
             KeepDistance = keepDistance;
@@ -96,6 +98,7 @@ namespace StarPlan
             BuildItemIds = buildItemIds;
             SkillOrder = skillOrder;
             Combos = combos;
+            UseWhen = useWhen;
             Support = support;
             FlankOpeners = Array.AsReadOnly(combos.Where(combo => combo.FlankStatus != null)
                 .Select(combo => combo.Steps[0]).Distinct().ToArray());

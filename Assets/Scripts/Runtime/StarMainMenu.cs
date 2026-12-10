@@ -19,6 +19,9 @@ namespace StarPlan
         readonly RectTransform backgroundHost;
         readonly SplashBackdrop splashBackdrop;
         Texture2D splashTexture;
+        HeroPack backgroundHero;
+        SkinPack backgroundSkin;
+        bool backgroundUsesSplash;
         readonly Action<ModePack> enterMode;
         readonly Dictionary<string, Task<Texture2D>> covers = new Dictionary<string, Task<Texture2D>>(StringComparer.Ordinal);
         readonly Button[] packageActions;
@@ -154,25 +157,41 @@ namespace StarPlan
 
         internal void SetBackground(HeroPack hero, SkinPack skin, bool useSplash = false)
         {
+            if (backgroundVersion != 0 && backgroundHero == hero && backgroundSkin == skin &&
+                backgroundUsesSplash == useSplash) return;
+            backgroundHero = hero;
+            backgroundSkin = skin;
+            backgroundUsesSplash = useSplash;
             int request = ++backgroundVersion;
+            string path = useSplash ? hero?.SplashFor(skin) : null;
+            if (path != null) background.Set(null);
             SetBackdrop(null);
-            background.Set(hero, skin);
-            backgroundCaption.text = hero == null ? "背景样式：默认星云" :
-                "背景样式：3D 模型 · " + (skin?.Name ?? hero.Name);
-            if (useSplash && hero?.SplashFor(skin) is string path) _ = ShowSplash(path, hero.Name, request);
+            if (path != null)
+            {
+                backgroundCaption.text = "背景样式：立绘 · " + (skin?.Name ?? hero.Name);
+                _ = ShowSplash(path, hero, skin, request);
+            }
+            else ShowBackgroundPreview(hero, skin, !useSplash);
         }
 
-        async Task ShowSplash(string path, string heroName, int request)
+        async Task ShowSplash(string path, HeroPack hero, SkinPack skin, int request)
         {
             var art = await StarHeroPreview.ReadImage(path);
-            if (!art) return;
             if (disposed || request != backgroundVersion)
             {
-                Object.Destroy(art);
+                if (art) Object.Destroy(art);
                 return;
             }
-            SetBackdrop(art);
-            backgroundCaption.text = "背景样式：立绘 · " + heroName;
+            if (art) SetBackdrop(art);
+            else ShowBackgroundPreview(hero, skin, false);
+        }
+
+        void ShowBackgroundPreview(HeroPack hero, SkinPack skin, bool showModel)
+        {
+            showModel = showModel && StarHeroPreview.HasModel(hero, skin);
+            background.Set(hero, skin, showModel: showModel);
+            backgroundCaption.text = hero == null ? "背景样式：默认星云" :
+                (showModel ? "背景样式：3D 模型 · " : "背景样式：头像 · ") + (skin?.Name ?? hero.Name);
         }
 
         void SetBackdrop(Texture2D art)
@@ -180,7 +199,6 @@ namespace StarPlan
             var previous = splashTexture;
             splashTexture = art;
             splashBackdrop.Set(art);
-            background.MenuSplash(art);
             BackgroundArtChanged?.Invoke(art);
             if (previous) Object.Destroy(previous);
         }
@@ -333,6 +351,7 @@ namespace StarPlan
             scroll.horizontal = horizontal;
             scroll.vertical = !horizontal;
             scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 100; // 默认 1 几乎滚不动。
             return scroll;
         }
 

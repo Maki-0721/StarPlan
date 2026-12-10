@@ -142,40 +142,50 @@ namespace StarPlan
             if (item == null) return null;
             var text = new StringBuilder(Tint(item.Name, Gold));
             if (key != null) text.Append("　[").Append(key).Append("]");
-            text.Append("\n价格 ").Append(item.Price).Append(" 金币");
+            string tier = item.Consumable ? "消耗品" : item.Tier switch
+            {
+                ShopTier.Component => "中件", ShopTier.Complete => "成装", _ => "基础装"
+            };
+            text.Append("\n").Append(tier).Append(" · 价格 ").Append(item.Price).Append(" 金币");
             foreach (var pair in item.Stats)
                 text.Append("\n").Append(ShopCatalog.StatName(pair.Key)).Append("  ")
-                    .Append(Tint((pair.Value < 0 ? "−" : "+") + Stat(Mathf.Abs(pair.Value)), Green));
-            if (item.Active != null) text.Append("\n\n").Append(Skill(item.Battle, item.Active, key, 1, actor));
+                    .Append(Tint((pair.Value < 0 ? "−" : "+") + Stat(Mathf.Abs(pair.Value)) +
+                        (ShopCatalog.IsPercentStat(pair.Key) ? "%" : ""), Green));
+            if (!string.IsNullOrWhiteSpace(item.Description)) text.Append("\n\n").Append(item.Description);
             else if (item.Passives.Count != 0) text.Append("\n被动装备");
+            if (item.Active != null) text.Append("\n\n").Append(Skill(item.Battle, item.Active, key, 1, actor, false));
             return text.ToString();
         }
 
-        internal static string Skill(BattleBook book, BattleSkill skill, string key, int rank, BattleActor owner = null)
+        internal static string Skill(BattleBook book, BattleSkill skill, string key, int rank, BattleActor owner = null,
+            bool useSkillCooldown = true)
         {
             if (skill == null || book == null) return null;
             var text = new StringBuilder(Tint(skill.DisplayName ?? skill.Name, Gold));
             if (!string.IsNullOrWhiteSpace(key)) text.Append("　[").Append(key).Append("]");
             text.Append("　").Append(rank).Append(" 级\n");
-            text.Append(Meta(skill, rank));
+            var cooldownOwner = useSkillCooldown ? owner : null;
+            string meta = Meta(skill, rank, cooldownOwner);
+            text.Append(meta);
             if (!string.IsNullOrWhiteSpace(skill.Description)) text.Append("\n\n").Append(skill.Description);
 
             var chain = Effects(book, skill.State).ToArray();
             var current = Numbers(chain, book, owner, rank).ToArray();
             if (current.Length > 0) text.Append("\n").Append(string.Join("\n", current));
-            string metaNext = Meta(skill, rank + 1);
+            string metaNext = Meta(skill, rank + 1, cooldownOwner);
             var next = Numbers(chain, book, owner, rank + 1).ToArray();
             var nextChanges = next.Where(value => !current.Contains(value)).ToArray();
-            if (metaNext != Meta(skill, rank) || nextChanges.Length > 0)
+            if (metaNext != meta || nextChanges.Length > 0)
             {
                 text.Append("\n\n").Append(Tint("下一级", Gold));
-                if (metaNext != Meta(skill, rank)) text.Append("\n").Append(metaNext);
+                if (metaNext != meta) text.Append("\n").Append(metaNext);
                 if (nextChanges.Length > 0) text.Append("\n").Append(string.Join("\n", nextChanges));
             }
             return text.ToString();
         }
 
-        static string Meta(BattleSkill skill, int rank) => "冷却 " + Stat(skill.CooldownAt(rank)) +
+        static string Meta(BattleSkill skill, int rank, BattleActor owner) =>
+            "冷却 " + Stat(owner?.SkillCooldown(skill.CooldownAt(rank)) ?? skill.CooldownAt(rank)) +
             " 秒　耗蓝 " + Stat(skill.CostAt(rank)) + "　距离 " +
             (skill.Range > 0 ? Stat(skill.Range * .01f) + " 米" : "原地");
 

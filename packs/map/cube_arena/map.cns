@@ -1,0 +1,54 @@
+; 方块地图「方块竞技场」：平地、四堵墙、两队出生点、两个水晶、两个席位。
+; 不放塔、小兵、野怪，所以不写对应段落。
+; 本包没有 GLB，使用正式 [Box 名字] 文字几何；center 是中心，size 是 X/Y/Z 尺寸。
+; 坐标和尺寸均为 100 = 1 米；地面上表面位于 Y=0，四堵墙之间留有通道。
+
+[Info]
+format = 1
+id = cube_arena
+name = 方块竞技场
+
+[Spawn]                        ; 每队至少一个出生点；坐标采用 100 = 1 米
+teamA = -2000, 0
+teamB = 2000, 0
+
+[Crystal]                      ; 每队一个水晶，共两个；被推掉的一队输
+teamA = -2400, 0
+teamB = 2400, 0
+health = 5000
+
+[Position]                     ; 每队两个席位；使用计划书示例中已有的席位名
+mid = mage, assassin
+bottomSupport = support
+
+[Camera]                       ; 镜头边界同样采用 100 = 1 米
+min = -4000, -3000
+max = 4000, 3000
+
+[Light]
+preset = day
+
+[Box Ground]
+center = 0, -50, 0             ; 地面中心；厚度 100，上表面正好位于 Y=0
+size = 8000, 100, 6000         ; 80 米 × 60 米，覆盖当前镜头范围
+walkable = true                ; true 表示可站立、可行走的地面
+
+[Box WallNorth]
+center = 0, 150, -900
+size = 1800, 300, 100          ; 18 米长、3 米高、1 米厚
+walkable = false               ; false 表示挡路的墙
+
+[Box WallSouth]
+center = 0, 150, 900
+size = 1800, 300, 100
+walkable = false
+
+[Box WallWest]
+center = -900, 150, 0
+size = 100, 300, 1200
+walkable = false
+
+[Box WallEast]
+center = 900, 150, 0
+size = 100, 300, 1200
+walkable = false

@@ -23,7 +23,7 @@ objective = 55
 order = Q, E, W, Q, Q, R, Q, W, Q, W, R, W, W, E, E, R, E, E
 
 [Build]
-items = cube_health, cube_passive, cube_combined
+items = core_mana, star_tide_vial, star_tide_pendant, core_boots, star_cloudglass_boots, star_guide_beacon
 
 [Support]
 slot = R

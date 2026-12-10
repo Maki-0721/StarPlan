@@ -1,0 +1,238 @@
+[Skill flash]
+name = 闪现
+desc = 向指针方向瞬移，最远 5 米。落点须可站立。
+aim = point
+range = 500
+target = self
+cooldown = 105
+state = Special
+
+[Skill teleport]
+name = 传送
+desc = 引导 4 秒后传送到指针附近的友方小兵、塔或水晶。移动、施法或受伤会打断。
+aim = unit
+target = ally
+unitType = minion, structure
+range = 200000
+cooldown = 130
+state = Special
+
+[Skill sprint]
+name = 疾行
+desc = 提升 32% 移速，持续 5 秒。
+target = self
+cooldown = 75
+state = Sprint
+
+[State Sprint]
+time = 0.1
+
+[Effect Sprint.boost]
+trigger = key
+type = stat
+stat = moveSpeed
+mul = 1.32
+time = 5
+vfx = aura
+vfxColor = #7FDEFF
+
+[Skill guard]
+name = 守护
+desc = 为自己和周围 4.5 米内友方英雄提供护盾，持续 2.5 秒。
+target = self
+cooldown = 80
+state = Guard
+
+[State Guard]
+time = 0.1
+
+[Effect Guard.zone]
+trigger = key
+type = area
+target = ally
+unitType = hero
+radius = 450
+time = 0.12
+onEnter = Guard.shield
+vfx = groundRing
+vfxColor = #F3D991
+
+[Effect Guard.shield]
+type = shield
+target = ally
+amount = 65 + target.maxHealth * 0.08
+time = 2.5
+vfx = shield
+vfxColor = #F3D991
+
+[Skill surge]
+name = 潜能激发
+desc = 提升 35% 攻速和 18 点法强，持续 7 秒。
+target = self
+cooldown = 85
+state = Surge
+
+[State Surge]
+time = 0.1
+
+[Effect Surge.attack]
+trigger = key
+type = stat
+stat = attackSpeed
+mul = 1.35
+time = 7
+vfx = aura
+vfxColor = #FF9C61
+
+[Effect Surge.magic]
+trigger = key
+type = stat
+stat = magicAttack
+add = 18
+time = 7
+
+[Skill cleanse]
+name = 净化
+desc = 清除当前可解除的控制和减速，随后提升 20% 移速，持续 1.5 秒。
+target = self
+castWhileControlled = true
+cooldown = 90
+state = Cleanse
+
+[State Cleanse]
+time = 0.1
+
+[Effect Cleanse.remove]
+trigger = key
+type = cleanse
+vfx = healSparkle
+vfxColor = #F8EBFF
+
+[Effect Cleanse.move]
+trigger = key
+type = stat
+stat = moveSpeed
+mul = 1.2
+time = 1.5
+
+[Skill arcane]
+name = 奥术加速
+desc = 立即减少 Q、W、E、R 各 2 秒剩余冷却，并恢复 18% 最大法力值。
+target = self
+cooldown = 100
+state = Arcane
+
+[State Arcane]
+time = 0.1
+
+[Effect Arcane.mana]
+trigger = key
+type = setVar
+var = mana
+add = maxMana * 0.18
+vfx = aura
+vfxColor = #A792FF
+
+[Effect Arcane.q]
+trigger = key
+type = cooldown
+slot = Q
+add = -2
+
+[Effect Arcane.w]
+trigger = key
+type = cooldown
+slot = W
+add = -2
+
+[Effect Arcane.e]
+trigger = key
+type = cooldown
+slot = E
+add = -2
+
+[Effect Arcane.r]
+trigger = key
+type = cooldown
+slot = R
+add = -2
+
+[Skill barrage]
+name = 锁定弹幕
+desc = 锁定 8 米内的可见敌方英雄，连续发出 4 枚魔法弹。
+aim = unit
+target = enemy
+unitType = hero
+range = 800
+cooldown = 90
+state = Barrage
+
+[State Barrage]
+time = 0.16
+
+[Effect Barrage.lock]
+trigger = key
+type = setState
+state = Barrage.salvo
+
+[State Barrage.salvo]
+time = 1.22
+
+[Effect Barrage.salvo.fire]
+trigger = time >= 0.05
+repeat = 0.34
+type = projectile
+speed = 1450
+range = 1200
+homing = true
+onHit = Barrage.hit
+vfx = projectile
+vfxColor = #BA9BFF
+
+[Effect Barrage.hit]
+type = damage
+amount = 19 + level * 2
+kind = magic
+vfx = impact
+vfxColor = #BA9BFF
+
+[Skill seal]
+name = 封印
+desc = 令 6.5 米内一名可见敌方英雄眩晕 0.65 秒，随后短暂减速。
+aim = unit
+target = enemy
+unitType = hero
+range = 650
+cooldown = 100
+state = Seal
+
+[State Seal]
+time = 0.12
+
+[Effect Seal.stun]
+trigger = key
+type = addStatus
+target = enemy
+status = stun
+time = 0.65
+vfx = stunStars
+vfxColor = #EFE598
+
+[Effect Seal.slow]
+trigger = key
+delay = 0.65
+type = addStatus
+target = enemy
+status = slow
+amount = 32
+time = 0.9
+
+[Skill revive]
+name = 英灵召唤
+desc = 阵亡时立即在己方出生点复活。每次成功施放后，下次冷却延长 20%。
+target = self
+cooldown = 210
+state = Special
+
+[State Special]
+time = 0.1

@@ -1,0 +1,14 @@
+[Stats]
+physicalAttack = 34
+healthRegen = 1.8
+lifeSteal = 11
+
+[Info]
+icon = icon.png
+format = 1
+id = star_sanguine_chain
+name = 赤潮钩镰
+price = 825
+tier = complete
+recipe = star_garnet_fang, star_edge_alloy
+desc = 普攻造成伤害时，按实际伤害回复自身生命。

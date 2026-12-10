@@ -29,6 +29,7 @@ namespace StarPlan
         readonly Material minimap;
         readonly CommandBuffer pass;
         Camera camera;
+        bool usesDepth;
         float lastRefresh = float.NegativeInfinity;
         long paintedTick = -1;
         int nextSlice = RefreshSlices;
@@ -72,7 +73,17 @@ namespace StarPlan
                 fogMaterial.SetTexture("_VisionTex", texture);
                 fogMaterial.SetVector("_VisionBounds", bounds);
                 pass = new CommandBuffer { name = "Star Plan team fog" };
-                pass.DrawProcedural(Matrix4x4.identity, fogMaterial, 0, MeshTopology.Triangles, 3);
+                if (session.Map.ScenePath == null && session.Map.CollisionPath == null)
+                {
+                    foreach (var surface in world.Root.GetComponentsInChildren<MeshRenderer>())
+                        if ((TrainingWorld.TerrainMask & (1 << surface.gameObject.layer)) != 0)
+                            pass.DrawRenderer(surface, fogMaterial, 0, 1);
+                }
+                else
+                {
+                    usesDepth = true;
+                    pass.DrawProcedural(Matrix4x4.identity, fogMaterial, 0, MeshTopology.Triangles, 3);
+                }
             }
             if (minimap)
             {
@@ -101,6 +112,8 @@ namespace StarPlan
                 camera = view;
                 camera.AddCommandBuffer(CameraEvent.AfterForwardAlpha, pass);
             }
+            // 整屏迷雾按深度图找真实表面，见 StarPlanVision.shader。
+            if (usesDepth) view.depthTextureMode |= DepthTextureMode.Depth;
 
             Transform transform = view.transform;
             float halfHeight = Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad);
@@ -176,7 +189,7 @@ namespace StarPlan
                 int index = z * Resolution + left;
                 for (int x = left; x <= right; x++, index++, worldX += cell.x)
                 {
-                    if (light[index] == 255 || (brushes[index] != 0 && brushes[index] != source.Brush)) continue;
+                    if (light[index] == 255 || (brushes[index] != 0 && brushes[index] != source.Brush && !source.RevealsBrush)) continue;
                     float dx = worldX - at.x;
                     float distanceSquared = dx * dx + dzSquared;
                     if (distanceSquared > radiusSquared) continue;

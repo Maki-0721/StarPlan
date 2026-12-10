@@ -96,11 +96,65 @@ namespace StarPlan
             if (battle != null) battle.Skills.TryGetValue("Active", out itemActive);
             var passives = battle != null && battle.StartState != null ? battle.States[battle.StartState].Effects : Array.Empty<BattleEffect>();
             var icon = Get(info, "icon");
-            if (string.IsNullOrWhiteSpace(icon.Value)) icon = Get(active, "icon");
+            string activeIcon = ReadIcon(document, Get(active, "icon"), imagePath, warn);
+            if (itemActive != null) itemActive.IconPath = activeIcon;
+            string itemIcon = string.IsNullOrWhiteSpace(icon.Value) ? activeIcon : ReadIcon(document, icon, imagePath, warn);
+            var tierField = Get(info, "tier");
+            ShopTier? tier = null;
+            if (!string.IsNullOrWhiteSpace(tierField.Value))
+                tier = tierField.Value.ToLowerInvariant() switch
+                {
+                    "basic" => ShopTier.Basic, "component" => ShopTier.Component, "complete" => ShopTier.Complete,
+                    _ => throw document.Error(tierField.Line, "tier 须为 basic、component 或 complete")
+                };
+            var proc = ReadProc(document, document.Find(owner == null ? "Proc" : "Proc " + defaultId), owner == null ? id : owner + ":" + id);
+            var guard = ReadManaGuard(document, document.Find(owner == null ? "ManaGuard" : "ManaGuard " + defaultId));
             return new ShopItem(id, name, owner, document.File, packageRoot,
                 !string.IsNullOrWhiteSpace(recipe.Value) ? recipe.Line : idField.Line, price, stack,
-                new ReadOnlyDictionary<string, float>(stats), List(recipe.Value), battle, itemActive, passives,
-                ReadIcon(document, icon, imagePath, warn));
+                new ReadOnlyDictionary<string, float>(stats), List(recipe.Value), battle, itemActive, passives, itemIcon,
+                Get(info, "desc").Value, tier, proc, guard);
+        }
+
+        static GearProc ReadProc(CnsDocument document, CnsDocument.Section section, string id)
+        {
+            if (section == null) return null;
+            var trigger = Get(section, "kind");
+            GearProcKind kind = trigger.Value?.ToLowerInvariant() switch
+            {
+                "onattack" => GearProcKind.OnAttack,
+                "spellblade" => GearProcKind.Spellblade,
+                _ => throw document.Error(trigger.Line, "[Proc] kind 须为 onAttack 或 spellblade")
+            };
+            var damageField = Get(section, "damage");
+            string damage = damageField.Value?.ToLowerInvariant() ?? "physical";
+            if (damage != "physical" && damage != "magic" && damage != "true")
+                throw document.Error(damageField.Line, "[Proc] damage 须为 physical、magic 或 true");
+            var amountField = Get(section, "amount");
+            BattleExpression amount;
+            try { amount = BattleExpression.Parse(amountField.Value); }
+            catch (FormatException error) { throw document.Error(amountField.Line, "[Proc] amount：" + error.Message); }
+            float cooldown = ReadNumber(document, section, "cooldown", 0, 0, float.MaxValue);
+            float window = ReadNumber(document, section, "window", 6, .01f, float.MaxValue);
+            string group = kind == GearProcKind.Spellblade ? "spellblade" : "attack:" + (Get(section, "group").Value ?? id);
+            return new GearProc(kind, damage, amount, cooldown, window, group);
+        }
+
+        static GearManaGuard? ReadManaGuard(CnsDocument document, CnsDocument.Section section)
+        {
+            if (section == null) return null;
+            return new GearManaGuard(ReadNumber(document, section, "absorb", 0, 0, 100),
+                ReadNumber(document, section, "reserve", 15, 0, 100),
+                ReadNumber(document, section, "conversion", 1, .01f, float.MaxValue),
+                ReadNumber(document, section, "returnRate", 0, 0, 100));
+        }
+
+        static float ReadNumber(CnsDocument document, CnsDocument.Section section, string key, float fallback, float min, float max)
+        {
+            var field = Get(section, key);
+            if (string.IsNullOrWhiteSpace(field.Value)) return fallback;
+            if (float.TryParse(field.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) &&
+                value >= min && value <= max) return value;
+            throw document.Error(field.Line, "[" + section.Name + "] " + key + " 的数值超出范围");
         }
 
         static string ReadIcon(CnsDocument document, CnsDocument.Field icon,

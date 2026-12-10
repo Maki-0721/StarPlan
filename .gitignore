@@ -14,3 +14,7 @@
 *.booproj
 *.unityproj
 /.starplan-data/
+__pycache__/
+*.pyc
+/Tools/music/generate.log
+/packs-local/

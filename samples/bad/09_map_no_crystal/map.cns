@@ -1,0 +1,19 @@
+[Info]
+format = 1
+id = bad_map_no_crystal
+name = 没有水晶的坏地图
+
+[Spawn]
+teamA = -2000, 0
+teamB = 2000, 0
+
+[Position]
+mid = mage, assassin
+bottomSupport = support
+
+[Camera]
+min = -4000, -3000
+max = 4000, 3000
+
+[Light]
+preset = day

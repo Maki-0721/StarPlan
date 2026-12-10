@@ -24,7 +24,7 @@ namespace StarPlan
         string role;
         BattleActor focus, comboEnemy;
         HeroAiCombo combo;
-        int nextComboStep, nextBuildItem, nextRank;
+        int nextComboStep, nextBuildItem;
         long nextThink, nextShop, nextPlan, reactAt, comboUntil;
         float flankSide;
         bool farm, push, support, objective;
@@ -132,10 +132,12 @@ namespace StarPlan
         void LevelSkills(MatchSession match, MatchPlayer player)
         {
             if (player.SkillPoints <= 0) return;
-            while (nextRank < profile.SkillOrder.Count)
+            // 按加点表从头找第一项「还没加到、现在等级允许」的技能，条件不够的项留到以后再加。
+            var wanted = new Dictionary<string, int>(PackFiles.NameComparer);
+            foreach (string slot in profile.SkillOrder)
             {
-                string slot = profile.SkillOrder[nextRank++];
-                if (match.TryLevelSkill(player, slot)) return;
+                wanted[slot] = (wanted.TryGetValue(slot, out int count) ? count : 0) + 1;
+                if (player.Actor.SkillRank(slot) < wanted[slot] && match.TryLevelSkill(player, slot)) return;
             }
             foreach (string slot in RankPriority)
                 if (match.TryLevelSkill(player, slot)) return;
