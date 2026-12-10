@@ -55,7 +55,7 @@ material = painted             ; 显示方式：painted 原色（贴图自带明
 scale = 1                      ; 外观缩放，只改样子，不改碰撞和射程
 yaw = 0                        ; 模型正面朝向修正，单位是度
 ; hide = bow_glow              ; 平时藏起来的模型零件名
-; weaponNode = WeaponSocket    ; 模型里的武器挂点名
+; weaponNode = WeaponSocket    ; 模型里武器所在位置的名字
 
 [Animation]                    ; 可省；把通用动作名对到模型里的动作名，见第 7.3 节
 idle = Idle                    ; 待机

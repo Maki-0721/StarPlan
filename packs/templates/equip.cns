@@ -30,7 +30,7 @@ recipe = my_shard, my_shard    ; 可省；合成材料的装备 ID，同一种�
 tier = complete                ; 可省；basic 基础 / component 进阶 / complete 成装，不写按合成层数自动判断
 desc = 星火：普攻命中时附加少量法术伤害。
                                ; 可省；说明文字。有名字的被动写成「名称：效果」，商店会显示小标题「被动 · 名称」
-; stack = 5                    ; 消耗品才写：一格最多叠几个
+; stack = 5                    ; 药水这类用掉就没的才写：一格最多叠几个
 
 ; ---------- 下面几段按需要挑着用，不用的整段删掉 ----------
 
@@ -40,9 +40,9 @@ desc = 星火：普攻命中时附加少量法术伤害。
 ; target = self
 ; amount = 12
 
-; [Proc]                       ; 附伤：普攻额外造成伤害，见第 10.7 节
+; [Proc]                       ; 普攻时额外多打一份伤害，见第 10.7 节
 ; kind = onAttack              ; onAttack 每次普攻 / spellblade 施法后的下一次普攻
-; damage = magic               ; 附伤类型
+; damage = magic               ; 这份伤害的类型
 ; amount = 20 + 0.2 * self.magicAttack
 ; cooldown = 2
 ; group = starfire             ; 同名被动共享冷却、不叠加

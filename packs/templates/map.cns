@@ -90,8 +90,8 @@ respawn = 5 + level * 2        ; 复活秒数，可以写算式
 heroKillGold = 90              ; 击杀英雄的赏金
 heroKillExp = 120              ; 击杀英雄的经验
 heroSight = 1600               ; 英雄视野半径，16 米
-fountainHealPercent = 9        ; 泉水每秒回血百分比
-fountainManaPercent = 12       ; 泉水每秒回蓝百分比
+fountainHealPercent = 9        ; 在泉水（出生点周围的补给区）每秒回血百分之几
+fountainManaPercent = 12       ; 在泉水每秒回法力百分之几
 
 [Shop]
 radius = 600                   ; 泉水多大范围内能买卖（不写是 1000，即 10 米）

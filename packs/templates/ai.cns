@@ -27,13 +27,13 @@ farm = 50                      ; 补兵打野
 push = 50                      ; 推塔
 objective = 60                 ; 打大野怪等目标
 
-[SkillOrder]                   ; 升级时的加点顺序，从左往右
+[SkillOrder]                   ; 升级时先学哪个技能，从左往右
 order = Q, W, E, Q, Q, R, Q, W, W, R
 
 [Combo 1]                      ; 连招，可以写多段 [Combo 2]、[Combo 3]……
 trigger = distance <= 700      ; 敌人在 7 米以内时尝试
 use = W, Q, attack             ; 按顺序放，放不了的跳过
 
-[Build]                        ; 出装顺序；也是商店「推荐装备」页的内容
+[Build]                        ; 买装备的顺序；也是商店「推荐装备」页的内容
 items = core_attack, star_edge_alloy, star_garnet_fang
                                ; 写装备 ID。专属装备写「人物ID:装备ID」，例如 my_hero:charm
